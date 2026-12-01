@@ -2,7 +2,7 @@
 
 **Tap-to-share between Android and iPhone, with nothing to install on the iPhone.**
 
-Hold the iPhone against the back of your Android phone. Safari opens a page served by the phone itself, and you send photos, videos, files and text in both directions over your own Wi-Fi or the phone's hotspot, at up to 850 Mbps. No cloud, no account, full quality.
+Hold the iPhone against the back of your Android phone. Safari opens a page served by the phone itself, and you send photos, videos, files and text in both directions over your own Wi-Fi or the phone's hotspot, at up to **850 Mbps**. No cloud, no account, full quality.
 
 ---
 
