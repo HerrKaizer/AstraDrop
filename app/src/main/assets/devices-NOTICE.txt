@@ -1,0 +1,10 @@
+﻿devices.tsv maps Android model codes to device names. It is built from:
+
+1. Google Play "Supported devices" list
+   https://storage.googleapis.com/play_public/supported_devices.csv
+
+2. MobileModels by KHwang9883 and contributors
+   https://github.com/KHwang9883/MobileModels
+   Licensed under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+   Changes: entries reduced to "code<TAB>name", Chinese variant words removed.
+   The table derived from it (devices.tsv) is shared under the same licence.

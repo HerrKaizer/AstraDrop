@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AstraDrop</string>
+    <string name="share_label">Enviar com AstraDrop</string>
+    <string name="hce_desc">Link de compartilhamento do AstraDrop</string>
+    <string name="a11y_label">Pílula NFC do AstraDrop</string>
+    <string name="a11y_description">Permite que o AstraDrop mostre sua pequena pílula “NFC ativado / NFC desativado” acima da barra de status. Não lê a tela nem o que você faz.</string>
+</resources>

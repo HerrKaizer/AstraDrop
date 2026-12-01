@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AstraDrop</string>
+    <string name="share_label">通过 AstraDrop 发送</string>
+    <string name="hce_desc">AstraDrop 共享链接</string>
+    <string name="a11y_label">AstraDrop NFC 状态胶囊</string>
+    <string name="a11y_description">允许 AstraDrop 在状态栏上方显示“NFC 已开启 / NFC 已关闭”小胶囊。它不会读取屏幕内容或你的任何操作。</string>
+</resources>

@@ -1,35 +1,72 @@
+﻿import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+}
+val releaseStoreFilePath = keystoreProps.getProperty("storeFile")
+    ?: System.getenv("ASTRADROP_STORE_FILE")
+val releaseStorePassword = keystoreProps.getProperty("storePassword")
+    ?: System.getenv("ASTRADROP_STORE_PASSWORD")
+val releaseKeyAlias = keystoreProps.getProperty("keyAlias")
+    ?: System.getenv("ASTRADROP_KEY_ALIAS")
+val releaseKeyPassword = keystoreProps.getProperty("keyPassword")
+    ?: System.getenv("ASTRADROP_KEY_PASSWORD")
+val hasReleaseKeystore = !releaseStoreFilePath.isNullOrBlank() &&
+    rootProject.file(releaseStoreFilePath).exists() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
-    namespace = "dev.tapdrop"
+    namespace = "dev.astradrop"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.tapdrop"
-        minSdk = 33
-        targetSdk = 34
+        applicationId = "dev.astradrop"
+        minSdk = 34
+        targetSdk = 35
         // Conscrypt's native TLS library (SolEngine pairing): phone CPUs only.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionCode = 30
-        versionName = "2.5.3"
+        versionCode = 56
+        versionName = "2.9.2"
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
-        // The APK we hand out is this build. Not debuggable: a debuggable app runs its own code
-        // much slower (the wallpaper blur took ~1 s) and lets anyone with adb read its private files.
         getByName("debug") {
+            isDebuggable = true
+            isMinifyEnabled = false
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        release {
             isDebuggable = false
             // libadb pulls in all of BouncyCastle (~7 MB) for a few algorithms; R8 shrinks only
             // BouncyCastle (see shrink-rules.pro).
             isMinifyEnabled = true
             proguardFiles("shrink-rules.pro")
-        }
-        release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
