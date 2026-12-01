@@ -2,9 +2,7 @@
 
 **Tap-to-share between Android and iPhone, with nothing to install on the iPhone.**
 
-![Up to 850 Mbps](https://img.shields.io/badge/speed-up%20to%20850%20Mbps-e0a84c) ![Android 14+](https://img.shields.io/badge/Android-14%2B-3ddc84) ![iPhone: nothing to install](https://img.shields.io/badge/iPhone-nothing%20to%20install-555555)
-
-Hold the iPhone against the back of your Android phone. Safari opens a page served by the phone itself, and you send photos, videos, files and text in both directions over your own Wi-Fi or the phone's hotspot. No cloud, no account, full quality.
+Hold the iPhone against the back of your Android phone. Safari opens a page served by the phone itself, and you send photos, videos, files and text in both directions over your own Wi-Fi or the phone's hotspot, at up to 850 Mbps. No cloud, no account, full quality.
 
 ---
 
@@ -55,7 +53,7 @@ Measured with 1 GB transfers:
 |---|---|
 | Home Wi-Fi (Wi-Fi 5) | ~250 Mbps |
 | Phone hotspot | ~650 Mbps |
-| Phone hotspot, phone's Wi-Fi off | ~840 Mbps |
+| Phone hotspot, phone's Wi-Fi off | up to 850 Mbps |
 
 On home Wi-Fi every byte passes through the router twice. The hotspot connects the two phones directly, which is why it's much faster.
 
