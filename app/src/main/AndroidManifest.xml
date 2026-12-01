@@ -8,24 +8,18 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- the "NFC on / off" pill (SolCube's) when the accessibility service is off -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- "AstraDrop network" (local-only hotspot); never used for location -->
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
     <!-- granted by AstraDrop's engine: keeps its Wireless debugging pairing alive -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
-
-    <!-- SolCube draws the NFC pill when AstraDrop's own accessibility service is off -->
-    <queries>
-        <package android:name="dev.suite" />
-    </queries>
 
     <application
         android:name=".App"
@@ -34,12 +28,15 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.DayNight"
         android:allowBackup="false"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:largeHeap="true">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -68,8 +65,15 @@
             </intent-filter>
         </service>
 
-        <activity android:name=".TourActivity" android:exported="false" />
-        <activity android:name=".SetupActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity
+            android:name=".TourActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait" />
 
         <service
             android:name=".ServerService"
@@ -88,7 +92,7 @@
                 android:resource="@xml/apduservice" />
         </service>
         <service
-            android:name=".SolDropA11y"
+            android:name=".AstraDropA11y"
             android:label="@string/a11y_label"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

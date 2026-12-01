@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven("https://jitpack.io")
     }
 }
-rootProject.name = "TapDrop"
+rootProject.name = "AstraDrop"
 include(":app")

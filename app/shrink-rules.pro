@@ -5,5 +5,11 @@
 -dontoptimize
 -keep class !org.bouncycastle.**, ** { *; }
 -keepattributes *
--dontwarn **
--ignorewarnings
+
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn io.github.muntashirakon.**
+-dontwarn dalvik.system.**
+-dontwarn sun.misc.**
+-dontwarn java.lang.invoke.**
+-dontwarn javax.naming.**
