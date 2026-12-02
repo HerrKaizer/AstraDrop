@@ -26,6 +26,7 @@ The iPhone gets a page where it can save everything to Photos or Files, and send
 **On the iPhone**
 - Save everything to Photos or Files in one tap
 - Swipe through photos and videos, ♥ the ones you want
+- Compress large photos and videos
 - Large downloads resume if they get interrupted
 
 **Photos and videos**
