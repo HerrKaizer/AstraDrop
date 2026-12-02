@@ -2,9 +2,9 @@
 
 **Tap your iPhone to your Android. Your photos are already there.**
 
-Hold an iPhone against the back of your Android phone and Safari opens your photos, videos and files, ready to save. Full quality, both directions, up to **850 Mbps**.
+Hold an *iPhone* against the back of your *Android* and Safari opens your photos, videos and files, ready to save. Full quality, both directions, up to **850 Mbps**.
 
-Nothing to install on the iPhone. No cloud. No account. No cables.
+*Nothing to install on the iPhone. No cloud. No account. No cables.*
 
 **[⬇ Download the latest version](https://github.com/HerrKaizer/AstraDrop/releases/latest)** (the `.apk` file under *Assets*)
 
@@ -13,8 +13,8 @@ Nothing to install on the iPhone. No cloud. No account. No cables.
 ## Why AstraDrop
 
 - **Just tap.** Hold the phones together and the iPhone opens the page by itself. No NFC? Scan the QR code instead.
-- **Really fast.** Over the phone's hotspot the two phones talk directly: ~650 Mbps, and up to 850 Mbps. A 1 GB video takes seconds, not minutes.
-- **Full quality.** Originals, with date and location. Want smaller files? Compress per device, and RAW photos arrive as JPEG.
+- **Really fast.** Over the phone's hotspot the two phones talk directly: **~650 Mbps**, and up to **850 Mbps**. A 1 GB video takes **seconds**, not minutes.
+- **Full quality.** Originals, with date and location. Want smaller files? **Compress** per device, and RAW photos arrive as JPEG.
 - **Both ways.** The iPhone sends photos, videos, files and text back with one tap.
 - **Straight to Photos.** *All to Photos* saves everything in one go. Or swipe through the photos and videos, ♥ the ones you want and save just those.
 - **Several devices at once,** each with its own progress and shown by model name where the browser tells it (*Galaxy S25*, *vivo X300 Ultra*). New devices can wait for your OK, and the ones you trust come straight in.
