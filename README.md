@@ -77,46 +77,6 @@ On home Wi-Fi every byte passes through the router twice. The hotspot connects t
 
 ---
 
-## Building
-
-Plain Gradle: AGP 8.7, Kotlin 2.0, no AndroidX.
-
-```
-gradle testReleaseUnitTest assembleRelease
-```
-
-The APK lands in `app/build/outputs/apk/release/`.
-
-<details>
-<summary>Release signing</summary>
-
-Create a release keystore once, so later versions install over earlier ones:
-
-```
-keytool -genkey -v -keystore astradrop-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias astradrop
-```
-
-Then add `keystore.properties` (git-ignored) next to `settings.gradle.kts`:
-
-```properties
-storeFile=astradrop-release.jks
-storePassword=your-store-password
-keyAlias=astradrop
-keyPassword=your-key-password
-```
-
-In CI, set `ASTRADROP_STORE_FILE`, `ASTRADROP_STORE_PASSWORD`, `ASTRADROP_KEY_ALIAS` and `ASTRADROP_KEY_PASSWORD` instead.
-</details>
-
-<details>
-<summary>Tools</summary>
-
-- `tools/hotspot-speed.ps1`: measures the hotspot's top speed with a PC connected to it
-- `art/mkdb.js`: rebuilds the device-name table
-</details>
-
----
-
 ## Credits
 
 - Font: **Google Sans Flex**, SIL Open Font License (`app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`)
