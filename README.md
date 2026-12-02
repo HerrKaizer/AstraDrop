@@ -75,7 +75,7 @@ An Android 14+ phone, ideally with NFC (without it, use the QR code), and any iP
 
 ### Is Autopilot safe?
 
-SolEngine runs over *Wireless debugging*, a switch built into Android. It only connects AstraDrop to your own phone, nothing goes over the internet, and your phone isn't rooted. To undo it, turn off *Developer options* in Settings.
+SolEngine runs over *Wireless debugging*, a switch built into Android. It only connects AstraDrop to your own phone and nothing goes over the internet. To undo it, turn off *Developer options* in Settings.
 
 ### Something doesn't work
 
@@ -83,7 +83,7 @@ Settings → **Copy diagnostics**, then [open an issue](https://github.com/HerrK
 
 ## Privacy
 
-AstraDrop collects no data: no accounts, analytics, ads or tracking. Files never leave your network. It goes online for two things only:
+AstraDrop collects **no data**: *no accounts, no analytics, no ads or tracking*. Files **never** leave your network. It goes online for two things only:
 
 - **Update check:** asks GitHub for the latest release, twice a day.
 - **HTTPS for Photos:** downloads a free certificate from [local-ip.sh](https://local-ip.sh) every couple of months, and the iPhone looks up the phone's address there. Turn *HTTPS for Photos* off and AstraDrop never goes online for this.
@@ -107,43 +107,6 @@ Normal apps can't switch NFC, start the hotspot or grant themselves permissions.
 
 Android skins differ in where things are. `Skin.kt` keeps each brand's setup steps and settings pages in one place: vivo, Xiaomi, Samsung, Oppo/OnePlus/Realme, Honor, Huawei, Tecno/Infinix/itel, Motorola and Nothing. Each one falls back to the standard Android page.
 
-### Building
-
-Plain Gradle: AGP 8.7, Kotlin 2.0, no AndroidX.
-
-```
-gradle testReleaseUnitTest assembleRelease
-```
-
-The APK lands in `app/build/outputs/apk/release/`.
-
-<details>
-<summary>Release signing</summary>
-
-Create a release keystore once, so later versions install over earlier ones:
-
-```
-keytool -genkey -v -keystore astradrop-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias astradrop
-```
-
-Then add `keystore.properties` (git-ignored) next to `settings.gradle.kts`:
-
-```properties
-storeFile=astradrop-release.jks
-storePassword=your-store-password
-keyAlias=astradrop
-keyPassword=your-key-password
-```
-
-In CI, set `ASTRADROP_STORE_FILE`, `ASTRADROP_STORE_PASSWORD`, `ASTRADROP_KEY_ALIAS` and `ASTRADROP_KEY_PASSWORD` instead.
-</details>
-
-<details>
-<summary>Tools</summary>
-
-- `tools/hotspot-speed.ps1`: measures the hotspot's top speed with a PC connected to it
-- `art/mkdb.js`: rebuilds the device-name table
-</details>
 
 ## Credits
 
