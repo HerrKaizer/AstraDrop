@@ -6,12 +6,14 @@ self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { b: e.data ? e.data.text() : '' }; }
+  // a fixed worker reaches this iPhone even if the Home Screen app isn't opened (best effort)
+  try { self.registration.update(); } catch (_) {}
   e.waitUntil(self.registration.showNotification(d.t || 'AstraDrop', {
     body: d.b || '',
     tag: 'astradrop-' + (d.a || ''),
     renotify: true,
     icon: 'icon-192.png',
-    data: { u: d.u || '', l: d.l || '' }
+    data: { u: d.u || '', l: d.l || '', a: d.a || '' }
   }));
 });
 
@@ -19,9 +21,10 @@ self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var u = (e.notification.data && e.notification.data.u) || '';
   var l = (e.notification.data && e.notification.data.l) || '';
+  var a = (e.notification.data && e.notification.data.a) || '';
   // iOS only opens this app's own pages from a notification (a phone's local address was refused,
   // which left the user on the setup page with no files), so open ours and let it go on from there
   var home = new URL('../../', self.registration.scope);
-  if (/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\//.test(u)) home.search = 'go=' + encodeURIComponent(u) + (/^[a-z]{2}$/.test(l) ? '&l=' + l : '');
+  if (/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\//.test(u)) home.search = 'go=' + encodeURIComponent(u) + (/^[a-z]{2}$/.test(l) ? '&l=' + l : '') + (/^[A-Za-z0-9]{1,40}$/.test(a) ? '&a=' + a : '');
   e.waitUntil(self.clients.openWindow(home.href));
 });
