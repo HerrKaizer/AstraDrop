@@ -34,6 +34,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Mitteilungen sind aus. Schalte sie unter Einstellungen → Mitteilungen → AstraDrop ein und versuche es noch einmal.',
       "Couldn't set up notifications. Try again.": 'Mitteilungen konnten nicht eingerichtet werden. Versuch es noch einmal.',
       'Paired phones': 'Gekoppelte Handys',
+      'Cancel': 'Abbrechen',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s kann dir dann keine Dateien mehr ohne Antippen senden, bis du es erneut einrichtest.',
       'To send files from here, set it up again from its page once.': 'Um von hier Dateien zu senden, richte es einmal erneut über seine Seite ein.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Wenn eines davon dir Dateien sendet, erscheint eine Mitteilung. Beide Handys brauchen Internet und dasselbe WLAN oder den Hotspot des Handys.',
       'Remove': 'Entfernen',
@@ -68,6 +70,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Las notificaciones están desactivadas. Actívalas en Ajustes → Notificaciones → AstraDrop y vuelve a intentarlo.',
       "Couldn't set up notifications. Try again.": 'No se pudieron configurar las notificaciones. Inténtalo de nuevo.',
       'Paired phones': 'Teléfonos vinculados',
+      'Cancel': 'Cancelar',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s no podrá enviarte archivos sin acercar los teléfonos hasta que lo configures de nuevo.',
       'To send files from here, set it up again from its page once.': 'Para enviar archivos desde aquí, vuelve a configurarlo una vez desde su página.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Cuando uno te envíe archivos, aparecerá una notificación. Ambos teléfonos necesitan internet y la misma Wi-Fi o el punto de acceso del teléfono.',
       'Remove': 'Quitar',
@@ -102,6 +106,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Les notifications sont désactivées. Activez-les dans Réglages → Notifications → AstraDrop, puis réessayez.',
       "Couldn't set up notifications. Try again.": 'Impossible de configurer les notifications. Réessayez.',
       'Paired phones': 'Téléphones associés',
+      'Cancel': 'Annuler',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s ne pourra plus vous envoyer de fichiers sans contact tant que vous ne l\'aurez pas reconfiguré.',
       'To send files from here, set it up again from its page once.': 'Pour envoyer des fichiers d\'ici, configurez-le à nouveau une fois depuis sa page.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quand l\'un d\'eux vous envoie des fichiers, une notification apparaît. Les deux téléphones ont besoin d\'internet et du même Wi-Fi ou du partage de connexion du téléphone.',
       'Remove': 'Retirer',
@@ -136,6 +142,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Le notifiche sono disattivate. Attivale in Impostazioni → Notifiche → AstraDrop e riprova.',
       "Couldn't set up notifications. Try again.": 'Impossibile configurare le notifiche. Riprova.',
       'Paired phones': 'Telefoni associati',
+      'Cancel': 'Annulla',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s non potrà più inviarti file senza avvicinare i telefoni finché non lo configuri di nuovo.',
       'To send files from here, set it up again from its page once.': 'Per inviare file da qui, configuralo di nuovo una volta dalla sua pagina.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando uno di loro ti invia file, compare una notifica. Entrambi i telefoni devono avere internet e la stessa Wi-Fi o l\'hotspot del telefono.',
       'Remove': 'Rimuovi',
@@ -170,6 +178,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Powiadomienia są wyłączone. Włącz je w Ustawienia → Powiadomienia → AstraDrop i spróbuj ponownie.',
       "Couldn't set up notifications. Try again.": 'Nie udało się skonfigurować powiadomień. Spróbuj ponownie.',
       'Paired phones': 'Sparowane telefony',
+      'Cancel': 'Anuluj',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s nie będzie mógł wysyłać ci plików bez zbliżania, dopóki nie skonfigurujesz go ponownie.',
       'To send files from here, set it up again from its page once.': 'Aby wysyłać stąd pliki, skonfiguruj go raz ponownie z jego strony.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Gdy któryś z nich wyśle Ci pliki, pojawi się powiadomienie. Oba telefony potrzebują internetu oraz tej samej sieci Wi-Fi lub hotspotu telefonu.',
       'Remove': 'Usuń',
@@ -204,6 +214,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'As notificações estão desativadas. Ative em Ajustes → Notificações → AstraDrop e tente de novo.',
       "Couldn't set up notifications. Try again.": 'Não foi possível configurar as notificações. Tente de novo.',
       'Paired phones': 'Celulares pareados',
+      'Cancel': 'Cancelar',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s não vai poder enviar arquivos para você sem encostar até você configurar de novo.',
       'To send files from here, set it up again from its page once.': 'Para enviar arquivos daqui, configure-o de novo uma vez pela página dele.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando um deles enviar arquivos, aparece uma notificação. Os dois celulares precisam de internet e da mesma Wi-Fi ou do hotspot do celular.',
       'Remove': 'Remover',
@@ -238,6 +250,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Уведомления выключены. Включите их в Настройки → Уведомления → AstraDrop и попробуйте снова.',
       "Couldn't set up notifications. Try again.": 'Не удалось настроить уведомления. Попробуйте ещё раз.',
       'Paired phones': 'Подключённые телефоны',
+      'Cancel': 'Отмена',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '%s не сможет отправлять вам файлы без касания, пока вы не настроите его заново.',
       'To send files from here, set it up again from its page once.': 'Чтобы отправлять файлы отсюда, один раз настройте его заново с его страницы.',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Когда один из них отправит вам файлы, появится уведомление. Обоим телефонам нужен интернет и одна сеть Wi-Fi или точка доступа телефона.',
       'Remove': 'Удалить',
@@ -272,6 +286,8 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': '通知已关闭。请在“设置”→“通知”→“AstraDrop”中打开，然后重试。',
       "Couldn't set up notifications. Try again.": '无法设置通知，请重试。',
       'Paired phones': '已配对的手机',
+      'Cancel': '取消',
+      '%s won\'t be able to send you files without a tap until you set it up again.': '在你重新设置之前，%s 将无法免碰一碰给你发送文件。',
       'To send files from here, set it up again from its page once.': '要从这里发送文件，请从它的页面重新设置一次。',
       'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': '当其中一台向你发送文件时，会出现通知。两台手机都需要联网，并连接同一 Wi-Fi 或该手机的热点。',
       'Remove': '移除',
@@ -455,7 +471,13 @@
       list.forEach(function (p) {
         var can = p.i && p.s && p.b;
         h += '<div class="card dev"><div class="head"><h2>' + esc(p.n || 'Android') + '</h2>' +
-          '<button class="lnk quiet" data-rm="' + esc(p.a) + '">' + esc(t('Remove')) + '</button></div>';
+          (confirmRm === p.a ? '' : '<button class="lnk quiet" data-rm="' + esc(p.a) + '">' + esc(t('Remove')) + '</button>') + '</div>';
+        if (confirmRm === p.a) {
+          h += '<p class="sub">' + esc(t("%s won't be able to send you files without a tap until you set it up again.", p.n || 'Android')) + '</p>' +
+            '<div class="acts"><button class="btn soft" data-cancel="1">' + esc(t('Cancel')) + '</button>' +
+            '<button class="btn danger" data-rmok="' + esc(p.a) + '">' + esc(t('Remove')) + '</button></div></div>';
+          return;
+        }
         if (dead[p.a]) {
           h += can && p.k
             ? '<p class="sub">' + esc(t('Notifications stopped. Tap Reconnect.')) + '</p>'
@@ -499,7 +521,13 @@
       b.onclick = function () { reconnect(phoneOf(b.getAttribute('data-rc')), b); };
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) {
-      b.onclick = function () { removePhone(b.getAttribute('data-rm')); };
+      b.onclick = function () { confirmRm = b.getAttribute('data-rm'); render(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-cancel]'), function (b) {
+      b.onclick = function () { confirmRm = null; render(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rmok]'), function (b) {
+      b.onclick = function () { b.disabled = true; confirmRm = null; removePhone(b.getAttribute('data-rmok')); };
     });
   }
 
@@ -590,6 +618,8 @@
 
   /** Which paired phones lost their notifications (iOS drops a subscription now and then). */
   var dead = {};
+  /** The phone whose Remove was tapped: its card asks before anything goes. */
+  var confirmRm = null;
   function checkSubs() {
     if (!standalone || !navigator.serviceWorker) return;
     phones().forEach(function (p) {
