@@ -8,13 +8,19 @@ self.addEventListener('push', function (e) {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { b: e.data ? e.data.text() : '' }; }
   // a fixed worker reaches this iPhone even if the Home Screen app isn't opened (best effort)
   try { self.registration.update(); } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.t || 'AstraDrop', {
+  var shown = self.registration.showNotification(d.t || 'AstraDrop', {
     body: d.b || '',
     tag: 'astradrop-' + (d.a || ''),
     renotify: true,
     icon: 'icon-192.png',
     data: { u: d.u || '', l: d.l || '', a: d.a || '' }
-  }));
+  });
+  // "got it", to the phone that sent it (only ever a phone on the local network)
+  var ack = Promise.resolve();
+  if (d.n && /^https:\/\/(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh(:\d+)?\//.test(d.u || '')) {
+    ack = fetch(new URL(d.u).origin + '/ack?n=' + encodeURIComponent(d.n), { mode: 'no-cors', cache: 'no-store' }).catch(function () {});
+  }
+  e.waitUntil(Promise.all([shown, ack]));
 });
 
 self.addEventListener('notificationclick', function (e) {
