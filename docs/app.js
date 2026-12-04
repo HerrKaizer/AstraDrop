@@ -271,7 +271,9 @@
       raw = String(raw || '').trim().replace(/^.*#/, '');
       if (!raw) return null;
       var j = JSON.parse(decodeURIComponent(escape(b64uDecode(raw))));
-      if (j.v !== 1 || !j.a || !j.k || !j.c || !/^https?:\/\/[^/]+\/pp$/.test(j.u || '')) return null;
+      // only ever report back to a phone on the local network: a made-up link naming a server
+      // somewhere on the internet must not get this iPhone's notification address
+      if (j.v !== 1 || !j.a || !j.k || !j.c || !/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\/pp$/.test(j.u || '')) return null;
       j.raw = raw;
       return j;
     } catch (e) { return null; }
