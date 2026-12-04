@@ -619,6 +619,22 @@
     });
   }
 
+  /**
+   * A laptop, as far as the browser can tell: a battery it can see (Chrome, Edge, Brave: running on it,
+   * or charging below full), or a Mac showing its built-in screen (Retina at 16:10; iMacs and Apple's
+   * displays are 16:9). Otherwise the phone shows a plain computer, and its menu can switch it.
+   */
+  function isLaptop() {
+    if (!desk) return Promise.resolve(false);
+    var w = Math.max(screen.width, screen.height), h = Math.min(screen.width, screen.height), a = w / h;
+    if (/Macintosh/.test(navigator.userAgent) && (window.devicePixelRatio || 1) >= 2 && a > 1.5 && a < 1.62 && w <= 2100) return Promise.resolve(true);
+    if (!navigator.getBattery) return Promise.resolve(false);
+    return Promise.race([
+      navigator.getBattery().then(function (b) { return !b.charging || b.level < 1; }, function () { return false; }),
+      new Promise(function (ok) { setTimeout(function () { ok(false); }, 800); })
+    ]);
+  }
+
   function scopeFor(id) { return './d/' + encodeURIComponent(id) + '/'; }
 
   function pair(btn) {
@@ -637,7 +653,9 @@
         return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(target.k) });
       });
     }).then(function (sub) {
-      var j = sub.toJSON();
+      return isLaptop().then(function (m) { return { sub: sub, m: m }; });
+    }).then(function (r) {
+      var sub = r.sub, j = sub.toJSON();
       var list = phones().filter(function (p) { return p.a !== target.a; });
       var prev = phoneOf(target.a) || {};
       list.unshift({ a: target.a, n: target.n || 'Android', at: Date.now(), k: target.k, i: prev.i, s: prev.s, b: prev.b });
@@ -647,7 +665,7 @@
       localStorage.setItem('last', target.a);
       localStorage.setItem('lastep', j.endpoint);
       location.href = target.u + '?c=' + encodeURIComponent(target.c) + '&e=' + encodeURIComponent(j.endpoint) +
-        '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth) + (desk ? '&d=1' : '');
+        '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth) + (desk ? '&d=1' + (r.m ? '&m=1' : '') : '');
     }).catch(function (e) {
       if (e && e.message === 'later') { askLater(function () { var b = document.getElementById('allow'); if (b && pending) pair(b); }); return; }
       note = e && e.message === 'denied'
