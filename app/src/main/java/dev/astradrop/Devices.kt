@@ -21,6 +21,35 @@ object PinPref {
     }
 
     fun enabled(ctx: Context) = pin(ctx).length >= 4
+
+    // A one-time code for one computer (the "Computer" way): works like a tap, once, for 10 minutes.
+    @Volatile private var oneTime: String? = null
+    @Volatile private var oneTimeUntil = 0L
+    /** Wrong tries against the current code, from any address: guessing it is no use after a few. */
+    @Volatile private var oneTimeMisses = 0
+
+    fun newOneTime(): String {
+        val c = (java.security.SecureRandom().nextInt(900_000) + 100_000).toString()
+        oneTime = c; oneTimeMisses = 0; oneTimeUntil = android.os.SystemClock.elapsedRealtime() + 10 * 60_000L
+        return c
+    }
+
+    fun oneTimeValid(): Boolean = oneTime != null && android.os.SystemClock.elapsedRealtime() < oneTimeUntil
+
+    /** True (and used up) when [given] is the current one-time code. */
+    fun takeOneTime(given: String): Boolean {
+        val c = oneTime ?: return false
+        if (!oneTimeValid()) return false
+        if (!LinkCode.matches(given.trim(), c)) {
+            if (++oneTimeMisses >= 10) oneTime = null
+            return false
+        }
+        oneTime = null
+        return true
+    }
+
+    /** The address asks for a code: a PIN is set, or a one-time code is waiting. */
+    fun gateOn(ctx: Context) = enabled(ctx) || oneTimeValid()
 }
 
 object TrustPref {
@@ -30,6 +59,29 @@ object TrustPref {
 
     fun set(ctx: Context, v: Boolean) =
         ctx.getSharedPreferences("astradrop", Context.MODE_PRIVATE).edit().putBoolean("trust_devices", v).apply()
+}
+
+object DeviceNamePref {
+    private const val KEY = "device_name"
+
+    fun custom(ctx: Context): String = try {
+        ctx.getSharedPreferences("astradrop", Context.MODE_PRIVATE).getString(KEY, "").orEmpty().trim()
+    } catch (_: Exception) { "" }
+
+    fun set(ctx: Context, raw: String) {
+        val clean = raw.trim().replace(Regex("[\\r\\n]+"), " ").take(40)
+        ctx.getSharedPreferences("astradrop", Context.MODE_PRIVATE).edit().putString(KEY, clean).apply()
+    }
+
+    /** Returns the user's custom device name when set, or the system/model name otherwise. */
+    fun effective(ctx: Context): String = custom(ctx).ifEmpty {
+        try {
+            android.provider.Settings.Global.getString(ctx.contentResolver, android.provider.Settings.Global.DEVICE_NAME)
+                ?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) { null }
+            ?: android.os.Build.MODEL?.takeIf { it.isNotBlank() }
+            ?: "Android"
+    }
 }
 
 /**
@@ -132,6 +184,25 @@ object Devices {
         return LinkCode.new().also { extraTickets[it] = now }
     }
 
+    /** One-time tickets in links sent to a paired iPhone (notification, its "Send files"): ticket → its peer id. */
+    private val peerTickets = ConcurrentHashMap<String, Pair<String, Long>>()
+    /** Device id → the paired iPhone that just came in with a peer ticket, for HttpServer to re-link. */
+    private val peerJoins = ConcurrentHashMap<String, String>()
+
+    /**
+     * A one-time ticket for paired iPhone [peerId], whose page device was [devId]: that same device
+     * when it's still here, so the page knows it's paired and doesn't offer setup again.
+     */
+    fun ticketForPeer(peerId: String, devId: String): String {
+        list.firstOrNull { it.id == devId }?.let { return handoff(it) }
+        val now = SystemClock.elapsedRealtime()
+        peerTickets.entries.removeIf { now - it.value.second > TICKET_TTL_MS }
+        return LinkCode.new().also { peerTickets[it] = peerId to now }
+    }
+
+    /** The paired iPhone that [dev] turned out to be, once (see [ticketForPeer]). */
+    fun takePeerJoin(dev: Device): String? = peerJoins.remove(dev.id)
+
     /** Moves the current live ticket into the valid pool and rotates [ticket] so rapid NFC taps all work. */
     fun rotateIntoPool() {
         synchronized(this) {
@@ -169,6 +240,15 @@ object Devices {
                     return dev
                 }
             }
+            val peerKey = peerTickets.keys.firstOrNull { LinkCode.matches(given, it) }
+            if (peerKey != null) {
+                val (peerId, at) = peerTickets.remove(peerKey) ?: return null
+                if (SystemClock.elapsedRealtime() - at > TICKET_TTL_MS) return null
+                val dev = current ?: newDevice(userAgent, ask).also { list.add(it) }
+                peerJoins[dev.id] = peerId
+                ShareState.notifyChanged()
+                return dev
+            }
             return redeemHandoff(given)
         }
     }
@@ -198,7 +278,8 @@ object Devices {
             return PinResult(PinStatus.LOCKED)
         }
         val real = PinPref.pin(ctx)
-        if (real.length < 4 || !LinkCode.matches(givenPin.trim(), real)) {
+        val okPin = real.length >= 4 && LinkCode.matches(givenPin.trim(), real)
+        if (!okPin && !PinPref.takeOneTime(givenPin)) {
             val count = if (rec != null && now - rec.second < PIN_WINDOW_MS) rec.first + 1 else 1
             pinFails[ip] = count to now
             return PinResult(if (count >= PIN_MAX_TRIES) PinStatus.LOCKED else PinStatus.WRONG)
@@ -237,6 +318,8 @@ object Devices {
             ids.forEach { Compressor.dropUnused(it) }
             extraTickets.clear()
             handoffs.clear()
+            peerTickets.clear()
+            peerJoins.clear()
             ticket = LinkCode.new()
         }
     }
@@ -245,8 +328,11 @@ object Devices {
 
     fun hasTrusted(ctx: Context): Boolean = runCatching {
         val f = trustedFile(ctx)
-        f.exists() && JSONArray(f.readText()).length() > 0
+        (f.exists() && JSONArray(f.readText()).length() > 0) || PushPeers.all(ctx).isNotEmpty()
     }.getOrDefault(false)
+
+    /** Quick Share's old "Always accept" list (by sender name, which anyone can copy): no longer used. */
+    fun dropQsTrusted(ctx: Context) { runCatching { File(ctx.filesDir, "trusted_qs_peers.json").delete() } }
 
     private fun untrust(ctx: Context, id: String) {
         synchronized(this) {
@@ -330,11 +416,50 @@ object Devices {
         }
     }
 
+    /** One remembered device: a phone/browser for the web page ([web]) or a paired device ([push]). */
+    data class TrustedEntry(val key: String, val label: String, val web: Boolean, val push: Boolean = false)
+
+    /** Everything "Remember trusted devices" and paired devices have kept, for Settings. */
+    fun trustedEntries(ctx: Context): List<TrustedEntry> {
+        val out = mutableListOf<TrustedEntry>()
+        synchronized(this) {
+            runCatching {
+                val f = trustedFile(ctx)
+                if (f.exists()) {
+                    val arr = JSONArray(f.readText())
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("id")
+                        if (id.isEmpty()) continue
+                        val no = o.optInt("no", 1)
+                        val name = o.optString("model").ifEmpty { I18n.t(o.optString("kind", "iPhone")) }
+                        out += TrustedEntry(id, if (no > 1 && o.optString("model").isEmpty()) "$name $no" else name, web = true)
+                    }
+                }
+            }
+        }
+        PushPeers.all(ctx).forEach { out += TrustedEntry(it.id, it.name, web = false, push = true) }
+        return out
+    }
+
+    /** Forgets one remembered device; a web device that's connected right now is also sent away. */
+    fun forgetOne(ctx: Context, e: TrustedEntry) {
+        if (e.push) {
+            PushPeers.remove(ctx, e.key)
+        } else if (e.web) {
+            untrust(ctx, e.key)
+            if (list.any { it.id == e.key }) remove(e.key)
+            ShareState.notifyChanged()
+        }
+    }
+
     fun forgetTrusted(ctx: Context) {
         synchronized(this) {
             trustedLoaded = false
             runCatching { trustedFile(ctx).delete() }
         }
+        PushPeers.all(ctx).forEach { PushPeers.remove(ctx, it.id) }
+        ShareState.notifyChanged()
     }
 
     /** "iPhone", then "iPhone 2" for a second one, and so on. */
@@ -345,6 +470,9 @@ object Devices {
             userAgent.contains("iPhone") -> "iPhone"
             userAgent.contains("Macintosh") -> "Mac"
             userAgent.contains("Android") -> "Android phone"
+            userAgent.contains("CrOS") -> "Chromebook"
+            userAgent.contains("Windows") -> "Windows PC"
+            userAgent.contains("Linux") || userAgent.contains("X11") -> "Linux PC"
             else -> "Device"
         }
         val no = (list.filter { it.kind == kind }.maxOfOrNull { it.no } ?: 0) + 1

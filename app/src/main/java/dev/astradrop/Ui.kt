@@ -65,7 +65,7 @@ class Ui(val ctx: Context) {
 
     fun ripple(radius: Int): Drawable = RippleDrawable(
         ColorStateList.valueOf(alpha(p.fg, 0.14f)), null,
-        GradientDrawable().apply { cornerRadius = radius.toFloat(); setColor(Color.WHITE) },
+        GradientDrawable().apply { cornerRadius = radius * ROUND; setColor(Color.WHITE) },
     )
 
     /**
@@ -140,18 +140,25 @@ class Ui(val ctx: Context) {
         }
         root.addView(label(title, 21f, p.fg, 680).apply { letterSpacing = -0.01f },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 8.dp })
-        val inner = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        val inner = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = true; clipToPadding = true }
         message?.let { inner.addView(body(it, 15f, alpha(p.fg, if (dark) 0.84f else 0.80f))) }
         content?.let {
             inner.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (message != null) topMargin = 14.dp })
         }
         val maxScrollH = (ctx.resources.displayMetrics.heightPixels * 0.62f).toInt()
-        root.addView(MaxHeightScrollView(ctx, maxScrollH).apply {
-            isVerticalScrollBarEnabled = false
-            clipChildren = false
-            clipToPadding = false
-            addView(inner)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val scrollWrap = FrameLayout(ctx).apply {
+            clipChildren = true
+            clipToPadding = true
+            addView(MaxHeightScrollView(ctx, maxScrollH).apply {
+                isVerticalScrollBarEnabled = false
+                clipChildren = true
+                clipToPadding = true
+                clipToOutline = true
+                outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+                addView(inner)
+            }, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        root.addView(scrollWrap, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (positive != null || negative != null) {
             val pos = positive?.let { I18n.t(it) }
             val neg = negative?.let { I18n.t(it) }

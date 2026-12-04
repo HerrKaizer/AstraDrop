@@ -8,7 +8,7 @@ Hold an *iPhone* against the back of your *Android* and Safari opens your photos
 
 **[⬇ Download the latest version](https://github.com/HerrKaizer/AstraDrop/releases/latest)** (the `.apk` file under *Assets*)
 
-> Made and tested on a vivo X300 Ultra with OriginOS 7. AstraDrop is built for any Android 14+ phone, but other brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
+> Made and tested on a vivo X300 Ultra with OriginOS 7. AstraDrop is built for any Android 13+ phone, but other brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
 
 ## Why AstraDrop
 
@@ -18,6 +18,9 @@ Hold an *iPhone* against the back of your *Android* and Safari opens your photos
 - **Both ways.** The iPhone sends photos, videos, files and text back with one tap.
 - **Straight to Photos.** *All to Photos* saves everything in one go. Or swipe through the photos and videos, ♥ the ones you want and save just those.
 - **Several devices at once,** each with its own progress and shown by model name where the browser tells it (*Galaxy S25*, *vivo X300 Ultra*). New devices can wait for your OK, and the ones you trust come straight in.
+- **Android and Windows too.** The *Android* tab sends to nearby Android phones and Windows PCs with **Quick Share**, over Wi-Fi and Bluetooth.
+- **Computers.** Any computer types a short address into its browser and enters a one-time code.
+- **No tap next time.** Pair an iPhone or computer once: tap its tile in AstraDrop and it gets a notification that opens your files.
 - **Private by design.** Your files go from phone to phone over your own network. Nothing is uploaded anywhere.
 
 ## Autopilot: less tapping
@@ -46,7 +49,13 @@ Each part has its own switch in Settings → Autopilot.
 
 ## Updating
 
-AstraDrop checks for new versions twice a day and tells you when one is out. Download it and install it over the one you have; **don't uninstall first**, or your settings are gone.
+AstraDrop checks for new versions twice a day and tells you when one is out. Tap **Update now**: it downloads the new version and Android asks to install it. **Don't uninstall first**, or your settings are gone.
+
+## Pairing: send without a tap
+
+On AstraDrop's web page, tap **Set up** and allow notifications (on an iPhone, first add the page to the Home Screen). The device then gets its own tile in AstraDrop. Tap it and the device gets a notification that opens your files: no NFC, QR code or address.
+
+With *Paired devices can wake AstraDrop* on in Settings, a paired device on the same Wi-Fi can also ask to send you files while sharing is off.
 
 ## Speed
 
@@ -71,7 +80,7 @@ On home Wi-Fi every byte passes through the router twice. The hotspot connects t
 
 ### What do I need?
 
-An Android 14+ phone, ideally with NFC (without it, use the QR code), and any iPhone with Safari.
+An Android 13+ phone, ideally with NFC (without it, use the QR code). On the other side: any iPhone with Safari, any computer with a browser, or an Android phone or Windows PC with Quick Share.
 
 ### Is Autopilot safe?
 
@@ -85,7 +94,8 @@ Settings → **Copy diagnostics**, then [open an issue](https://github.com/HerrK
 
 AstraDrop collects **no data**: *no accounts, no analytics, no ads or tracking*. Files **never** leave your network. It goes online for two things only:
 
-- **Update check:** asks GitHub for the latest release, twice a day.
+- **Updates:** asks GitHub for the latest release twice a day, and downloads it from there when you tap *Update now*.
+- **Paired devices:** the iPhone and computer side runs as a small web app on GitHub Pages. When you send to a paired device, the phone hands an encrypted notification to that browser's own push service (Apple, Google or Mozilla). The notification carries no files.
 - **HTTPS for Photos:** downloads a free certificate from [local-ip.sh](https://local-ip.sh) every couple of months, and the iPhone looks up the phone's address there. Turn *HTTPS for Photos* off and AstraDrop never goes online for this.
 
 ## For techies
@@ -95,6 +105,14 @@ AstraDrop collects **no data**: *no accounts, no analytics, no ads or tracking*.
 - The phone runs its own **HTTP server** (and an HTTPS one when available) and serves a page with a random link.
 - **NFC:** AstraDrop emulates an NFC Forum Type 4 tag (host card emulation, AID `D2760000850101`) that holds the link. The iPhone reads it like any NFC tag and opens Safari. AstraDrop asks to be the preferred service only while it's on screen, so it never fights payment apps.
 - **HTTPS:** [local-ip.sh](https://local-ip.sh) maps names like `192-168-0-103.local-ip.sh` to local addresses and publishes a matching Let's Encrypt certificate. With it, Safari treats the page as secure and lets it save straight to Photos.
+
+### Quick Share
+
+The *Android* tab speaks Google's Quick Share protocol itself: devices are found over mDNS on the same network (or the phone's hotspot), and the transfer runs over an encrypted connection (UKEY2 key exchange) straight between the two devices.
+
+### Pairing and Web Push
+
+Paired devices use standard Web Push (RFC 8030/8291/8292), sent straight from the phone to the browser's push service with the phone's own VAPID key. There is no AstraDrop server. The notification opens the phone's page with a fresh one-time link.
 
 ### SolEngine
 

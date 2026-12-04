@@ -56,6 +56,12 @@ object ShareState {
     private val nextId = AtomicInteger(1)
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private val tapListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    /** When the server last got any request (elapsedRealtime): a tap with none after it never connected. */
+    @Volatile var lastHitMs = 0L
+
+    /** Hotspot name and password while its Wi-Fi code is on screen: the NFC tag then hands those out. */
+    @Volatile var wifiTag: Pair<String, String>? = null
     private val main = Handler(Looper.getMainLooper())
     private const val TAP_DEBOUNCE_NS = 1_500_000_000L
     private var lastTapNs = 0L
@@ -67,6 +73,23 @@ object ShareState {
         val h = host ?: return null
         if (!running || port <= 0) return null
         return "http://$h:$port/$token/?k=${Devices.ticket}"
+    }
+
+    /**
+     * A one-time link for a notification to an iPhone: the HTTPS twin (TlsCert) when it is up, so the
+     * Home Screen app can hand it to Safari itself (iOS opens x-safari-https://, not plain http).
+     */
+    /** Sharing is up with an address, so [pushUrl] has something to give. */
+    fun pushReady(): Boolean = host != null && running && port > 0
+
+    fun pushUrl(peer: PushPeers.Peer): String? {
+        val h = host ?: return null
+        if (!running || port <= 0) return null
+        // a ticket tied to this iPhone, so the page knows it's already paired (no "Set up" line)
+        val k = Devices.ticketForPeer(peer.id, peer.devId)
+        if (tlsPort > 0 && h.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}")))
+            return "https://${TlsCert.hostFor(h)}:$tlsPort/$token/?k=$k"
+        return "http://$h:$port/$token/?k=$k"
     }
 
     /** An independent one-time link for Copy link (does not invalidate the QR code on screen). */
@@ -281,7 +304,6 @@ object ShareState {
                     if (a !is Inet4Address || !a.isSiteLocalAddress) continue
                     val ip = a.hostAddress ?: continue
                     val kind = when {
-                        name == OwnNetwork.iface -> "AstraDrop network"
                         name == "wlan0" && !ip.endsWith(".1") -> "Wi-Fi"
                         name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") ||
                             name.matches(Regex("wlan[1-9].*")) || ip.endsWith(".1") -> "Hotspot"
@@ -293,7 +315,7 @@ object ShareState {
             }
         } catch (_: Exception) {
         }
-        val order = mapOf("AstraDrop network" to 0, "Hotspot" to 1, "Wi-Fi" to 2, "Other" to 3)
+        val order = mapOf("Hotspot" to 1, "Wi-Fi" to 2, "Other" to 3)
         return out.sortedBy { order[it.kind] ?: 3 }
     }
 }

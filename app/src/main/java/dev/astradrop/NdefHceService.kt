@@ -18,6 +18,7 @@ class NdefHceService : HostApduService() {
     private var selectedFile: ByteArray? = null
     private var isNdefFile = false
     private var tappedThisSession = false
+    private var wifiServed = false
 
     override fun processCommandApdu(apdu: ByteArray, extras: Bundle?): ByteArray {
         if (apdu.size < 4) return SW_WRONG_LENGTH
@@ -41,7 +42,7 @@ class NdefHceService : HostApduService() {
         if (p1 == 0x04) { // select by AID
             isNdefFile = false
             tappedThisSession = false
-            return if (data.contentEquals(NDEF_AID) && ShareState.url() != null) {
+            return if (data.contentEquals(NDEF_AID) && (ShareState.url() != null || ShareState.wifiTag != null)) {
                 appSelected = true
                 selectedFile = null
                 SW_OK
@@ -69,7 +70,9 @@ class NdefHceService : HostApduService() {
         if (le == 0) le = 256
         if (offset > file.size) return SW_WRONG_P1P2
         val end = minOf(file.size, offset + le)
-        if (isNdefFile && !tappedThisSession && file.size > 2 && end >= file.size) {
+        if (wifiServed && end >= file.size) wifiGivenAt = android.os.SystemClock.elapsedRealtime()
+        // a Wi-Fi handout isn't a visit: no tap effect, no device slot
+        if (isNdefFile && !tappedThisSession && file.size > 2 && end >= file.size && !wifiServed) {
             tappedThisSession = true
             Devices.rotateIntoPool()
             ShareState.notifyTapped()
@@ -85,6 +88,10 @@ class NdefHceService : HostApduService() {
     }
 
     private fun ndefFile(): ByteArray? {
+        // the next minute after a hand-out serves the link: that phone joined and taps again for the page
+        val fresh = android.os.SystemClock.elapsedRealtime() - wifiGivenAt > 60_000L
+        ShareState.wifiTag?.takeIf { fresh }?.let { (ssid, pass) -> wifiServed = true; return wifiFileFor(ssid, pass) }
+        wifiServed = false
         val url = ShareState.url() ?: return null
         return ndefFileFor(url)
     }
@@ -99,6 +106,9 @@ class NdefHceService : HostApduService() {
 
         private const val MAX_NDEF = 0x0400
 
+        /** When the tag last handed out the hotspot (elapsedRealtime). */
+        @Volatile private var wifiGivenAt = 0L
+
         /** Capability Container: version 2.0, read-only NDEF file E104 of up to 1 KB. */
         private val CC_FILE = byteArrayOf(
             0x00, 0x0F,             // CCLEN
@@ -111,6 +121,28 @@ class NdefHceService : HostApduService() {
             0x00,                   // read access: free
             0xFF.toByte(),          // write access: none
         )
+
+        /**
+         * NDEF file = 2-byte NLEN + one Wi-Fi record (MIME application/vnd.wfa.wsc, a WSC Credential).
+         * Android's NFC app offers to join it; iPhones can't join Wi-Fi from a tag and scan the code.
+         */
+        fun wifiFileFor(ssid: String, pass: String): ByteArray {
+            fun tlv(type: Int, v: ByteArray) = byteArrayOf((type shr 8).toByte(), type.toByte(), (v.size shr 8).toByte(), v.size.toByte()) + v
+            fun u16(x: Int) = byteArrayOf((x shr 8).toByte(), x.toByte())
+            val open = pass.isEmpty()
+            val cred = tlv(0x1026, byteArrayOf(1)) +                               // network index
+                tlv(0x1045, ssid.toByteArray(Charsets.UTF_8)) +                     // SSID
+                tlv(0x1003, u16(if (open) 0x0001 else 0x0020)) +                    // auth: open / WPA2-PSK
+                tlv(0x100F, u16(if (open) 0x0001 else 0x0008)) +                    // encryption: none / AES
+                tlv(0x1027, pass.toByteArray(Charsets.UTF_8)) +                     // network key
+                tlv(0x1020, ByteArray(6) { 0xFF.toByte() })                         // any MAC
+            val payload = tlv(0x100E, cred)
+            val type = "application/vnd.wfa.wsc".toByteArray(Charsets.US_ASCII)
+            require(payload.size < 256) { "Wi-Fi details too long for a short record" }
+            // MB=1 ME=1 SR=1 TNF=media(2) -> 0xD2
+            val record = byteArrayOf(0xD2.toByte(), type.size.toByte(), payload.size.toByte()) + type + payload
+            return byteArrayOf((record.size shr 8).toByte(), (record.size and 0xFF).toByte()) + record
+        }
 
         /** NDEF file = 2-byte NLEN + one short URI record. */
         fun ndefFileFor(url: String): ByteArray {

@@ -70,7 +70,7 @@ object Engine {
         Settings.Global.getInt(ctx.contentResolver, "adb_wifi_enabled", 0) == 1
     }.getOrDefault(false)
 
-    private fun hasWss(ctx: Context) =
+    fun hasWss(ctx: Context) =
         ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
     /** Android forgets a pairing after 7 days without a connection unless this is 0. */
@@ -119,6 +119,8 @@ object Engine {
         if (!isOnWifi(app)) return Start.NO_WIFI
         if (!devOptionsOn(app)) return Start.DEV_OFF
         if (!wirelessDebuggingOn(app)) {
+            // switching it back on is part of Autopilot's "Auto permissions"
+            if (!dev.astradrop.AutoNfc.feature(app, dev.astradrop.AutoNfc.PERMS)) return Start.WD_OFF
             if (!hasWss(app)) return Start.WD_OFF
             runCatching {
                 Settings.Global.putInt(app.contentResolver, Settings.Global.ADB_ENABLED, 1)

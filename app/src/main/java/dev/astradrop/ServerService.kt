@@ -117,25 +117,7 @@ class ServerService : Service() {
     }
 
     /** Text from the iPhone: shown with Copy (and Open for a link). */
-    private fun notifyText(text: String, dev: Devices.Device) {
-        val id = NOTIF_TEXT + (text.hashCode() and 0xFFF)
-        val copy = PendingIntent.getBroadcast(this, id, Intent(this, ActionReceiver::class.java)
-            .setAction(ActionReceiver.COPY).putExtra(ActionReceiver.EXTRA_TEXT, text).putExtra(ActionReceiver.EXTRA_NOTIF, id),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val b = Notification.Builder(this, CHANNEL_EVENTS)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(I18n.t("Text from %s").format(dev.label()))
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), I18n.t("Copy"), copy).build())
-        linkIn(text)?.let { link ->
-            val open = PendingIntent.getActivity(this, id, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)), PendingIntent.FLAG_IMMUTABLE)
-            b.addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), I18n.t("Open"), open).build())
-        }
-        getSystemService(NotificationManager::class.java).notify(id, b.build())
-    }
+    private fun notifyText(text: String, dev: Devices.Device) = Notices.text(this, text, dev.label())
 
     /** A new device waits to be let in (Settings → Ask before a device joins). */
     private fun notifyAsk(dev: Devices.Device) {
@@ -177,6 +159,8 @@ class ServerService : Service() {
                 AutoNfc.set(this, true)
                 acquireLocks()
                 // the HTTPS copy needs the certificate first, which may mean a download
+                // a paired iPhone may be knocking on the HTTPS port while sharing is off: it is ours now
+                KnockService.release()
                 if (TlsPref.on(applicationContext)) Thread {
                     val ssl = TlsCert.context(applicationContext) ?: return@Thread
                     val s = newServer(ssl)
@@ -221,7 +205,7 @@ class ServerService : Service() {
         val dir = cacheDir
         Thread { dir.listFiles()?.forEach { it.deleteRecursively() } }.start()
         android.util.Log.i("AstraDrop", "service: task removed")
-        OwnNetwork.stop()
+        KnockService.resume()
         val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
         val finish = Runnable {
             if (stopped.compareAndSet(false, true)) {
@@ -242,9 +226,10 @@ class ServerService : Service() {
         https?.stop()
         https = null
         ShareState.tlsPort = 0
-        if (!taskRemoved) { AutoNfc.set(this, false); OwnNetwork.stop() }
+        if (!taskRemoved) AutoNfc.set(this, false)
         ShareState.running = false
         ShareState.port = 0
+        KnockService.resume()
         try { wakeLock?.release() } catch (_: Exception) {}
         try { wifiLock?.release() } catch (_: Exception) {}
         ShareState.notifyChanged()
@@ -321,7 +306,6 @@ class ServerService : Service() {
         private const val CHANNEL_EVENTS = "events"
         private const val NOTIF_ID = 1
         private const val NOTIF_DONE = 2
-        private const val NOTIF_TEXT = 0x10000
         private const val NOTIF_ASK = 0x20000
         private const val DONE_STOP_MS = 30_000L
         private const val PORT = 8765

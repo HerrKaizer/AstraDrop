@@ -79,6 +79,7 @@ class HttpServer(
         val mime: String,
         val total: Long,
         val devSecret: String,
+        val subFolder: String = "",
         @Volatile var lastAt: Long = System.currentTimeMillis(),
         @Volatile var len: Long = 0L,
         @Volatile var transfer: Visits.Transfer? = null,
@@ -169,24 +170,66 @@ class HttpServer(
         input: InputStream, out: OutputStream,
     ) {
         val segs = path.split('/').filter { it.isNotEmpty() }.map { decode(it) }
+        ShareState.lastHitMs = android.os.SystemClock.elapsedRealtime()
         reqLang.set(I18n.webLang(headers["accept-language"]))
         val isHead = method == "HEAD"
         // the app icon for the page header: not secret, so no link code needed (the expired page shows it too)
         if (segs.size == 1 && segs[0] == "icon.png" && method == "GET") { serveIcon(out); return }
-        if (PinPref.enabled(ctx)) {
-            if (segs.isEmpty() && (method == "GET" || isHead)) {
-                val existing = Devices.bySecret(cookie(headers["cookie"], COOKIE))
-                if (existing != null) {
-                    head(out, 302, listOf("Location" to "/${ShareState.token}/", "Content-Length" to "0", "Cache-Control" to "no-store"))
-                } else {
-                    sendText(out, 200, "text/html; charset=utf-8", pinPage(), isHead)
-                }
-                return
-            }
-            if (segs.size == 1 && segs[0] == "pin" && method == "POST") {
+        if (segs.size == 1 && segs[0] == "pin" && method == "POST") {
+            if (PinPref.gateOn(ctx)) {
                 handlePin(headers, input, out)
-                return
+            } else {
+                keepAlive.set(false)
+                sendText(out, 403, "application/json", jsonObj("ok" to false, "err" to w("Wrong PIN")))
             }
+            return
+        }
+        // the Home Screen web app finished pairing: its one-time code is the key, not the link
+        if (segs.size == 1 && segs[0] == "pp" && method == "GET") {
+            val peer = PushPeers.accept(ctx, query["c"].orEmpty(), query["e"].orEmpty(), query["p"].orEmpty(),
+                query["a"].orEmpty(), pageLang(), query["d"] == "1", query["m"] == "1")
+            sendText(out, if (peer != null) 200 else 403, "text/html; charset=utf-8", pairedPage(peer, headers["host"]))
+            return
+        }
+        // a paired iPhone's web app renewing a subscription iOS dropped: its own secret is the key
+        if (segs.size == 1 && segs[0] == "pr" && method == "GET") {
+            val peer = PushPeers.reconnect(ctx, query["i"].orEmpty(), query["s"].orEmpty(), query["e"].orEmpty(),
+                query["p"].orEmpty(), query["a"].orEmpty())
+            sendText(out, if (peer != null) 200 else 403, "text/html; charset=utf-8", pairedPage(peer, headers["host"]))
+            return
+        }
+        // a paired iPhone opening this phone's page by itself ("Send files" in its web app)
+        if (segs.size == 1 && segs[0] == "ps" && method == "GET" && !isHead && !isPreviewBot(headers["user-agent"])) {
+            val peer = PushPeers.bySecret(ctx, query["i"].orEmpty(), query["s"].orEmpty())
+            if (peer == null || !ShareState.running) { sendText(out, 403, "text/html; charset=utf-8", expiredPage()); return }
+            head(out, 302, listOf("Location" to "/${ShareState.token}/?k=${Devices.ticketForPeer(peer.id, peer.devId)}", "Content-Length" to "0", "Cache-Control" to "no-store"))
+            return
+        }
+        // a paired iPhone's worker: it showed the notification (so it's still paired and on this network)
+        if (segs.size == 1 && segs[0] == "ack") {
+            PushPeers.ack(query["n"])
+            head(out, 204, listOf("Content-Length" to "0", "Cache-Control" to "no-store"))
+            return
+        }
+        // the web app removed this phone: forget that device here too
+        if (segs.size == 1 && segs[0] == "pu" && method == "GET" && !isHead) {
+            PushPeers.unpair(ctx, query["i"].orEmpty(), query["s"].orEmpty())
+            head(out, 204, listOf("Content-Length" to "0", "Cache-Control" to "no-store"))
+            return
+        }
+        // the web app checking that this phone can be reached before it opens anything
+        if (segs.size == 1 && segs[0] == "ping") {
+            head(out, 204, listOf("Access-Control-Allow-Origin" to WebPush.SITE.substringBefore("/AstraDrop").trimEnd('/'), "Content-Length" to "0", "Cache-Control" to "no-store"))
+            return
+        }
+        if (PinPref.gateOn(ctx) && segs.isEmpty() && (method == "GET" || isHead)) {
+            val existing = Devices.bySecret(cookie(headers["cookie"], COOKIE))
+            if (existing != null) {
+                head(out, 302, listOf("Location" to "/${ShareState.token}/", "Content-Length" to "0", "Cache-Control" to "no-store"))
+            } else {
+                sendText(out, 200, "text/html; charset=utf-8", pinPage(), isHead)
+            }
+            return
         }
         val tokenOk = segs.isNotEmpty() && LinkCode.matches(segs[0], ShareState.token)
         val dev = if (tokenOk) Devices.bySecret(cookie(headers["cookie"], COOKIE)) else null
@@ -214,6 +257,7 @@ class HttpServer(
                 sendText(out, 403, "text/html; charset=utf-8", expiredPage())
                 return
             }
+            if (joined != null) Devices.takePeerJoin(joined)?.let { PushPeers.rebind(ctx, it, joined.id) }
             val h = mutableListOf("Location" to page, "Content-Length" to "0", "Cache-Control" to "no-store")
             if (joined != null && joined !== dev) {
                 val maxAge = if (TrustPref.on(ctx)) 2_592_000 else 86_400
@@ -577,12 +621,14 @@ class HttpServer(
             ?: "application/octet-stream"
     }
 
-    private fun insertMedia(name: String, mime: String): Uri? {
+    private fun insertMedia(name: String, mime: String, subFolder: String = ""): Uri? {
         val dir = SaveFolderPref.folder(ctx)
+        val cleanSub = cleanFolder(subFolder)
+        val relDir = if (cleanSub.isNotEmpty()) "$dir/$cleanSub" else dir
         val (collection, relPath) = when {
-            mime.startsWith("image/") -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Pictures/$dir"
-            mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Movies/$dir"
-            else -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Download/$dir"
+            mime.startsWith("image/") -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Pictures/$relDir"
+            mime.startsWith("video/") -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Movies/$relDir"
+            else -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) to "Download/$relDir"
         }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -630,8 +676,9 @@ class HttpServer(
         }
         val name = cleanName(query["n"])
         val mime = mimeFor(name, query["m"])
+        val subFolder = cleanFolder(query["p"])
         val cr = ctx.contentResolver
-        val dest = insertMedia(name, mime)
+        val dest = insertMedia(name, mime, subFolder)
         if (dest == null) {
             keepAlive.set(false)
             sendText(out, 500, "text/plain", "Could not create file on phone")
@@ -679,12 +726,13 @@ class HttpServer(
         }
         val name = cleanName(query["n"])
         val mime = mimeFor(name, query["m"])
+        val subFolder = cleanFolder(query["p"])
         val uid = LinkCode.new()
         // write straight into MediaStore (needs only 1x the size); fall back to a cache staging file
         var direct: Uri? = null
         if (hasSpace(total)) {
             direct = runCatching {
-                val u = insertMedia(name, mime)
+                val u = insertMedia(name, mime, subFolder)
                 if (u != null) {
                     val ok = ctx.contentResolver.openFileDescriptor(u, "rw")?.use { true } ?: false
                     if (!ok) { runCatching { ctx.contentResolver.delete(u, null, null) }; null } else u
@@ -692,7 +740,7 @@ class HttpServer(
             }.getOrNull()
         }
         if (direct != null) {
-            staged[uid] = StagedUpload(uid, null, direct, name, mime, total, dev.secret, now)
+            staged[uid] = StagedUpload(uid, null, direct, name, mime, total, dev.secret, subFolder, now)
         } else {
             if (!hasSpace(total * 2)) {
                 sendText(out, 507, "text/plain", "Not enough storage space")
@@ -700,7 +748,7 @@ class HttpServer(
             }
             val file = File(uploadDir(), "$uid.part")
             runCatching { file.createNewFile() }
-            staged[uid] = StagedUpload(uid, file, null, name, mime, total, dev.secret, now)
+            staged[uid] = StagedUpload(uid, file, null, name, mime, total, dev.secret, subFolder, now)
         }
         sendText(out, 200, "application/json", jsonObj("id" to uid, "offset" to 0L))
     }
@@ -797,7 +845,8 @@ class HttpServer(
             return
         }
         val file = s.file!!
-        val dest = insertMedia(s.name, s.mime)
+        val subFolder = s.subFolder.ifEmpty { cleanFolder(query["p"]) }
+        val dest = insertMedia(s.name, s.mime, subFolder)
         if (dest == null) {
             file.delete()
             sendText(out, 500, "text/plain", "Could not create file on phone")
@@ -905,11 +954,11 @@ class HttpServer(
     private fun pinPage(): String = """
 <!doctype html><html lang="${pageLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>AstraDrop</title><style>$CSS</style></head>
-<body><div class="wrap">${top(false)}<div class="up glass"><h2 class="msg">${w("Enter PIN")}</h2><p class="sub">${w("Enter the PIN shown on the Android phone to open the shared files.")}</p>
-<div class="txrow" style="margin-top:16px"><input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="${w("PIN")}" onkeydown="if(event.key==='Enter')go()" style="flex:1;border:0;background:none;outline:none;padding:9px 0;font:18px -apple-system,system-ui;letter-spacing:.2em;color:var(--fg)">
-<button class="btn" id="pb" onclick="go()" style="margin:0;padding:8px 18px">${w("Unlock")}</button></div><div id="pe" class="sub" style="color:var(--sel);margin-top:10px"></div></div></div>
-<script>function go(){var p=document.getElementById('pin').value.trim(),e=document.getElementById('pe'),b=document.getElementById('pb');if(!p)return;b.disabled=true;e.textContent='';
-fetch('/pin',{method:'POST',body:p}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.ok)throw j.err||'Error';location.replace(j.url)})})
+<body><div class="wrap">${top(false)}<div class="up glass"><h2 class="msg">${if (PinPref.enabled(ctx)) w("Enter PIN") else w("Enter the code")}</h2><p class="sub">${if (PinPref.enabled(ctx)) w("Enter the PIN shown on the Android phone to open the shared files.") else w("Enter the code shown on the Android phone under Computer.")}</p>
+<div class="txrow" style="margin-top:16px;align-items:center"><input id="pin" type="${if (PinPref.enabled(ctx)) "password" else "text"}" inputmode="numeric" autocomplete="one-time-code" autofocus maxlength="8" placeholder="${if (PinPref.enabled(ctx)) w("PIN") else w("Code")}" onkeydown="if(event.key==='Enter')go()" style="flex:1;min-width:0;display:block;border:0;background:none;outline:none;padding:9px 0;font:18px -apple-system,system-ui;letter-spacing:.2em;color:var(--fg)">
+<button class="btn" id="pb" type="button" onclick="go()" style="margin:0;padding:8px 18px">${w("Unlock")}</button></div><div id="pe" class="sub" style="color:var(--sel);margin-top:10px"></div></div></div>
+<script>function go(){var el=document.getElementById('pin'),p=(el&&el.value||'').trim(),e=document.getElementById('pe'),b=document.getElementById('pb');if(!p){if(el)el.focus();return;}b.disabled=true;e.textContent='';
+fetch('/pin',{method:'POST',body:p}).then(function(r){return r.text().then(function(t){var j={};try{j=JSON.parse(t)}catch(x){}if(!r.ok||!j.ok)throw j.err||'Error';location.replace(j.url)})})
 .catch(function(m){e.textContent=m;b.disabled=false})}</script></body></html>
 """.trimIndent()
 
@@ -917,14 +966,7 @@ fetch('/pin',{method:'POST',body:p}).then(function(r){return r.json().then(funct
 
     /** The launcher art scaled down once (96 px, PNG) and kept. */
     private fun serveIcon(out: OutputStream) {
-        val png = iconPng ?: try {
-            val src = BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_launcher_art)
-            // the art has a wide black margin: keep the middle (cube and rings) so it reads at this size
-            val m = (src.width * 0.17f).toInt()
-            val mid = Bitmap.createBitmap(src, m, m, src.width - 2 * m, src.height - 2 * m)
-            val small = Bitmap.createScaledBitmap(mid, 120, 120, true)
-            ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray().also { iconPng = it }
-        } catch (_: Exception) { null }
+        val png = iconBytes(ctx)
         if (png == null) { sendText(out, 404, "text/plain", ""); return }
         head(out, 200, listOf("Content-Type" to "image/png", "Content-Length" to png.size.toString(), "Cache-Control" to "public, max-age=86400"))
         out.write(png)
@@ -1009,13 +1051,15 @@ fetch('/pin',{method:'POST',body:p}).then(function(r){return r.json().then(funct
             """
             <div class="row"><h2 id="cnt">${esc(countLabel(lang, items))}</h2><span class="rowb"><button id="flk" class="lnk" onclick="togLiked()" aria-label="${w("Filter liked")}">♡</button><button id="sall" class="lnk" onclick="selAll()" hidden>${w("All")}</button><button id="selb" class="lnk" onclick="selMode()">${w("Select")}</button></span></div>
             <div id="flt" class="flt"><button class="chip on" data-f="all" onclick="setFlt('all')">${w("All")}</button><button class="chip" data-f="p" onclick="setFlt('p')">${w("Photos")}</button><button class="chip" data-f="v" onclick="setFlt('v')">${w("Videos")}</button><button class="chip" data-f="f" onclick="setFlt('f')">${w("Files")}</button><button class="chip" data-f="l" onclick="setFlt('l')">♥ ${w("Liked")}</button><span id="sty" class="sty" hidden><button id="sphot" class="chip" onclick="selType('p')">${w("Photos")}</button><button id="svid" class="chip" onclick="selType('v')">${w("Videos")}</button></span></div>
-            <div class="bulk"><button class="btn insec" onclick="zipAll()">${w("All to Files")}</button><button id="lb" class="btn soft insec" onclick="zipLiked()" disabled>${w("All ♥ to Files")}</button><button class="btn sec" onclick="toPhotos(C.filter(isMedia))">${w("All to Photos")}</button><button id="lp" class="btn soft sec" onclick="toPhotos(C.filter(function(c){return L[c.dataset.id]&&isMedia(c)}))" disabled>${w("All ♥ to Photos")}</button></div>
+            <div class="bulk"><button class="btn insec p-ios" onclick="zipAll()">${w("All to Files")}</button><button id="lb" class="btn soft insec p-ios" onclick="zipLiked()" disabled>${w("All ♥ to Files")}</button><button class="btn sec p-ios" onclick="toPhotos(C.filter(isMedia))">${w("All to Photos")}</button><button id="lp" class="btn soft sec p-ios" onclick="toPhotos(C.filter(function(c){return L[c.dataset.id]&&isMedia(c)}))" disabled>${w("All ♥ to Photos")}</button><button class="btn p-and" onclick="dlEach(C)">${w("Save all")}</button><button id="la" class="btn soft p-and" onclick="dlEach(C.filter(function(c){return L[c.dataset.id]}))" disabled>${w("Save ♥")}</button><button class="btn p-pc" onclick="zipAll()">${w("Download all (ZIP)")}</button><button id="lz" class="btn soft p-pc" onclick="zipLiked()" disabled>${w("Download ♥")}</button></div>
             $hint
             <div class="grid">$cards</div>
             <details class="tip"><summary>${w("How to save")}</summary><p>${w("<b>Photos and videos:</b> tap one and swipe up or down. ♥ marks it, so you can save just the marked ones.")}<br>
             ${w("<b>Big photos:</b> in the viewer, Compress makes a smaller copy (same size in pixels) before you save it; Original brings the full file back.")}<br>
-            <span class="sec">${w("<b>To Photos:</b> “All to Photos”, or Select → “To Photos”, then Save → <i>Save Images</i>. One photo: touch and hold it → <i>Save to Photos</i>.")}</span>
-            <span class="insec">${w("<b>To Photos:</b> touch and hold a photo → <i>Save to Photos</i>.")}<br>
+            <span class="sec p-ios">${w("<b>To Photos:</b> “All to Photos”, or Select → “To Photos”, then Save → <i>Save Images</i>. One photo: touch and hold it → <i>Save to Photos</i>.")}</span>
+            <span class="p-and">${w("<b>Saving:</b> “Save all” puts every file in this phone's Downloads, and photos and videos also show up in the gallery. Chrome may ask once to allow several downloads.")}</span>
+            <span class="p-pc">${w("<b>Saving:</b> “Download all” gets everything as one ZIP file. To send files to the phone, drop them into the Send to Android box below.")}</span>
+            <span class="insec p-ios">${w("<b>To Photos:</b> touch and hold a photo → <i>Save to Photos</i>.")}<br>
             ${w("<b>Everything to Photos at once:</b> “All to Files” downloads one archive. Open it in Files, then in the folder Select → Select All → Share → <i>Save</i>.")}</span></p></details>
             """.trimIndent()
         val feed = if (items.isEmpty()) "" else feedHtml()
@@ -1033,21 +1077,24 @@ fetch('/pin',{method:'POST',body:p}).then(function(r){return r.json().then(funct
 <!doctype html><html lang="$lang"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F0E2C8" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1A120A" media="(prefers-color-scheme: dark)">
 <title>AstraDrop</title>
-<style>$CSS</style></head><body>
+<style>$CSS</style><style>body:not(.and) .p-and,body:not(.pc) .p-pc,body:not(.and):not(.pc) .p-dev,body.and .p-ios,body.pc .p-ios{display:none!important}</style></head><body>
+<script>(function(){try{var u=navigator.userAgent||'',t=navigator.maxTouchPoints||0,p='';if(/Android/i.test(u))p='and';else if(!/iPhone|iPad|iPod/.test(u)&&!(/Macintosh/.test(u)&&t>1)&&!/Mobile/.test(u))p='pc';if(p)document.body.classList.add(p)}catch(e){}})()</script>
 <script>try{if(window.isSecureContext&&navigator.canShare&&navigator.canShare({files:[new File(['x'],'a.jpg',{type:'image/jpeg'})]}))document.body.classList.add('secure')}catch(e){}</script>
 <div class="wrap">
 ${top(true)}
 ${textsHtml()}
 $list
 <div id="upbox" class="up glass"><h2>${w("Send to Android")}</h2>
-<label class="drop" for="f"><span class="plus">$PLUS</span><span><b>${w("Choose files")}</b><span class="sub">${w("Drop files here or choose from your device.")}</span></span></label>
+<label class="drop" for="f"><span class="plus">$PLUS</span><span><b>${w("Choose files")}</b><span class="sub">${w("Drop files or folders here, or choose from your device.")}</span></span></label>
 <input id="f" type="file" multiple onchange="up(this.files)">
 <div class="bar" id="bar"><div id="fill"></div></div><div class="uprow"><span id="ustat"></span><button id="ucan" class="lnk" onclick="upCancel()" hidden>${w("Cancel")}</button><button id="uret" class="lnk" onclick="upRetry()" hidden>${w("Retry failed")}</button></div>
 <div class="txrow"><textarea id="tx" rows="1" placeholder="${w("Text or a link")}" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,160)+'px'"></textarea>
 <button class="send" id="txb" onclick="sendTx()" aria-label="${w("Send text")}">$ARROW</button></div><span id="txs"></span>
 $wtxHtml
 </div>
+${pairBanner(host, dev)}
 </div>
 <script>${jsDict(lang)}</script>
 $feed
@@ -1097,39 +1144,64 @@ function cp(b){var t=b.parentNode.querySelector('textarea').value;function ok(){
 function fb(){var a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);
 a.select();a.setSelectionRange(0,t.length);try{if(document.execCommand('copy'))ok()}catch(e){}a.remove()}
 if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,fb);else fb()}
-var UP_STOP=false,UP_XHR=null,UP_SID=null,UP_FAIL=[];
-function upCancel(){UP_STOP=true;if(UP_XHR)try{UP_XHR.abort()}catch(e){}if(UP_SID)fetch('up/cancel?id='+encodeURIComponent(UP_SID),{method:'POST'}).catch(function(){})}
+var UP_STOP=false,UP_XHR=null,UP_SID=null,UP_FAIL=[],UP_IDS={};
+function upCancel(){UP_STOP=true;if(UP_XHR)try{UP_XHR.abort()}catch(e){}if(UP_SID){fetch('up/cancel?id='+encodeURIComponent(UP_SID),{method:'POST'}).catch(function(){});for(var q in UP_IDS)if(UP_IDS[q]==UP_SID)delete UP_IDS[q]}}
 function upRetry(){if(UP_FAIL.length)up(UP_FAIL.slice())}
-async function sendChunked(f,onProg){var CHUNK=4*1024*1024;
-var init=await fetch('up/init?n='+encodeURIComponent(f.name)+'&m='+encodeURIComponent(f.type||'')+'&s='+f.size,{method:'POST'}).then(function(r){if(!r.ok)throw 0;return r.json()});
-UP_SID=init.id;var off=init.offset||0;
-while(off<f.size){if(UP_STOP)throw 'cancel';var end=Math.min(f.size,off+CHUNK),blob=f.slice(off,end),done=false;
-for(var tr=0;tr<3&&!done;tr++){if(UP_STOP)throw 'cancel';
+/* a file's upload session is kept, so a retry or a locked iPhone carries on where it stopped */
+function relSub(f){if(f&&f._rel)return f._rel;var w=(f&&f.webkitRelativePath)||'',i=w.lastIndexOf('/');return i>0?w.slice(0,i):''}
+function upKey(f){var s=relSub(f);return (s?s+'/':'')+f.name+'|'+f.size+'|'+(f.lastModified||0)}
+async function upInit(f,k){var s=relSub(f),q='up/init?n='+encodeURIComponent(f.name)+'&m='+encodeURIComponent(f.type||'')+'&s='+f.size+(s?'&p='+encodeURIComponent(s):'')+(UP_IDS[k]?'&id='+encodeURIComponent(UP_IDS[k]):'');
+var r=await fetch(q,{method:'POST'});if(!r.ok)throw 0;var j=await r.json();UP_SID=j.id;UP_IDS[k]=j.id;return j.offset||0}
+/* page hidden (screen locked, Safari in the background): wait until it's back; else a short pause */
+function upWaitBack(){return new Promise(function(r){if(!document.hidden){setTimeout(r,3000);return}
+var h=function(){if(!document.hidden){document.removeEventListener('visibilitychange',h);setTimeout(r,800)}};document.addEventListener('visibilitychange',h)})}
+async function sendChunked(f,onProg){var CHUNK=4*1024*1024,k=upKey(f),s=relSub(f),off=await upInit(f,k),fails=0,pauses=0;
+while(off<f.size){if(UP_STOP)throw 'cancel';var end=Math.min(f.size,off+CHUNK),blob=f.slice(off,end);
 try{var res=await new Promise(function(res,rej){var x=new XMLHttpRequest();UP_XHR=x;x.open('POST','up/chunk?id='+encodeURIComponent(UP_SID)+'&off='+off);
 x.upload.onprogress=function(e){if(e.lengthComputable&&f.size>0)onProg((off+e.loaded)/f.size)};
 x.onload=function(){UP_XHR=null;x.status==200?res(JSON.parse(x.responseText)):rej(x.status)};x.onerror=function(){UP_XHR=null;rej(0)};x.onabort=function(){UP_XHR=null;rej('cancel')};
-x.send(blob)});off=res.offset;done=true}catch(err){if(err=='cancel'||UP_STOP)throw 'cancel';if(tr==2)throw err;await new Promise(function(r){setTimeout(r,800)})}}}
-await fetch('up/done?id='+encodeURIComponent(UP_SID),{method:'POST'}).then(function(r){if(!r.ok)throw 0});UP_SID=null}
+x.send(blob)});off=res.offset;fails=0}
+catch(err){if(err=='cancel'||UP_STOP)throw 'cancel';
+if(++fails<3){await new Promise(function(r){setTimeout(r,800)});continue}
+if(++pauses>40)throw err;
+await upWaitBack();if(UP_STOP)throw 'cancel';
+try{off=await upInit(f,k);fails=0}catch(e){}}}
+await fetch('up/done?id='+encodeURIComponent(UP_SID)+(s?'&p='+encodeURIComponent(s):''),{method:'POST'}).then(function(r){if(!r.ok)throw 0});delete UP_IDS[k];UP_SID=null}
 async function up(files){if(!files||!files.length||window.UP_BUSY)return;window.UP_BUSY=true;UP_STOP=false;UP_FAIL=[];
 var bar=document.getElementById('bar'),fill=document.getElementById('fill'),st=document.getElementById('ustat'),can=document.getElementById('ucan'),ret=document.getElementById('uret');
 bar.style.display='block';can.hidden=false;ret.hidden=true;
 var ok=0,totalB=0,doneB=0,t0=Date.now();
 for(var j=0;j<files.length;j++)totalB+=(files[j].size||0);
-for(var i=0;i<files.length;i++){if(UP_STOP){UP_FAIL.push(files[i]);continue}var f=files[i];
-st.textContent=tf('Sending %1 of %2: %3',i+1,files.length,f.name);fill.style.width=(totalB>0?(100*Math.min(1,doneB/totalB)):0)+'%';
+for(var i=0;i<files.length;i++){if(UP_STOP){UP_FAIL.push(files[i]);continue}var f=files[i],sub=relSub(f),disp=(sub?sub+'/':'')+f.name;
+st.textContent=tf('Sending %1 of %2: %3',i+1,files.length,disp);fill.style.width=(totalB>0?(100*Math.min(1,doneB/totalB)):0)+'%';
 try{await sendChunked(f,function(p){var cur=doneB+p*(f.size||0),frac=totalB>0?Math.min(1,cur/totalB):p,pct=Math.floor(frac*100),secs=(Date.now()-t0)/1000;
 var eta=(secs>=0.8&&frac>=0.02&&frac<1&&totalB>0)?' · '+tf('about %1 left',dur(Math.round(secs*(1-frac)/frac))):'';
-fill.style.width=(frac*100)+'%';st.textContent=tf('Sending %1 of %2: %3',i+1,files.length,f.name)+' · '+pct+'%'+eta});ok++;doneB+=(f.size||0)}catch(e){UP_FAIL.push(f)}}
+fill.style.width=(frac*100)+'%';st.textContent=tf('Sending %1 of %2: %3',i+1,files.length,disp)+' · '+pct+'%'+eta});ok++;doneB+=(f.size||0)}catch(e){UP_FAIL.push(f)}}
 can.hidden=true;window.UP_BUSY=false;fill.style.width=UP_STOP?'0%':'100%';
 if(UP_STOP){st.textContent=tf('Cancelled');ret.hidden=UP_FAIL.length==0}
 else if(ok==files.length){st.textContent=pn(ok,'Sent %d file|Sent %d files')+' ✓';ret.hidden=true}
 else{st.textContent=tf('Sent %1 of %2. Some failed: try again.',ok,files.length);ret.hidden=false}
 document.getElementById('f').value=''}
 (function(){var box=document.getElementById('upbox'),dragN=0;if(!box)return;
-document.addEventListener('dragenter',function(e){if(e.dataTransfer&&e.dataTransfer.types&&[].indexOf.call(e.dataTransfer.types,'Files')>=0){dragN++;box.classList.add('drag')}});
-document.addEventListener('dragleave',function(){dragN=Math.max(0,dragN-1);if(!dragN)box.classList.remove('drag')});
-document.addEventListener('dragover',function(e){if(e.dataTransfer&&[].indexOf.call(e.dataTransfer.types,'Files')>=0)e.preventDefault()});
-document.addEventListener('drop',function(e){dragN=0;box.classList.remove('drag');if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){e.preventDefault();up(e.dataTransfer.files)}});
+function hasF(e){return e.dataTransfer&&e.dataTransfer.types&&[].indexOf.call(e.dataTransfer.types,'Files')>=0}
+function walkEnt(ent,pre,out){if(!ent)return Promise.resolve();
+if(ent.isFile)return new Promise(function(r){ent.file(function(f){try{f._rel=pre}catch(e){}out.push(f);r()},function(){r()})});
+if(ent.isDirectory){var sub=pre?pre+'/'+ent.name:ent.name,rd=ent.createReader();return new Promise(function(r){function step(){rd.readEntries(function(es){if(!es||!es.length){r();return}Promise.all([].map.call(es,function(c){return walkEnt(c,sub,out)})).then(step,step)},function(){r()})}step()})}
+return Promise.resolve()}
+document.addEventListener('dragover',function(e){if(!box.contains(e.target)&&hasF(e)){e.preventDefault();e.dataTransfer.dropEffect='none'}});
+document.addEventListener('drop',function(e){if(!box.contains(e.target)&&hasF(e)){e.preventDefault();dragN=0;box.classList.remove('drag')}});
+box.addEventListener('dragenter',function(e){if(hasF(e)){dragN++;box.classList.add('drag')}});
+box.addEventListener('dragleave',function(e){if(!box.contains(e.relatedTarget)){dragN=0;box.classList.remove('drag')}else{dragN=Math.max(0,dragN-1);if(!dragN)box.classList.remove('drag')}});
+box.addEventListener('dragover',function(e){if(hasF(e)){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+box.addEventListener('drop',function(e){dragN=0;box.classList.remove('drag');var dt=e.dataTransfer;if(!dt)return;
+var ents=dt.items?[].map.call(dt.items,function(it){return it.webkitGetAsEntry?it.webkitGetAsEntry():null}).filter(Boolean):[];
+var fb=[].slice.call(dt.files||[]);
+if(!ents.length&&!fb.length)return;
+e.preventDefault();e.stopPropagation();
+if(ents.length){var out=[],hadDir=ents.some(function(x){return x.isDirectory});
+Promise.all(ents.map(function(en){return walkEnt(en,'',out)})).then(function(){
+if(out.length)up(out);else if(hadDir){var st=document.getElementById('ustat');if(st)st.textContent=tf('No files found in folder')}})}
+else{up(fb)}});
 document.addEventListener('paste',function(e){if(!e.clipboardData)return;var fl=e.clipboardData.files;if(fl&&fl.length){e.preventDefault();up(fl);return}
 if(!typing()){var t=e.clipboardData.getData('text');if(t){var b=document.getElementById('tx');if(b){b.value=t;b.dispatchEvent(new Event('input'));b.focus()}}}})})();
 </script></body></html>
@@ -1189,6 +1261,49 @@ if(!typing()){var t=e.clipboardData.getData('text');if(t){var b=document.getElem
         return sb.append("]}").toString()
     }
 
+    /**
+     * On an iPhone (iOS 16.4+, where Home Screen web apps get push) that isn't paired yet: offer
+     * "send without a tap" (see [PushPeers]). The version check is on the page, it knows best.
+     */
+    /** Devices whose browser can take Web Push from here: an iPhone's Home Screen app, or a computer's browser. */
+    private val PAIRABLE = setOf("iPhone", "iPad", "Mac", "Windows PC", "Linux PC", "Chromebook")
+
+    private fun pairBanner(host: String?, dev: Devices.Device): String = runCatching { pairBannerHtml(host, dev) }.getOrDefault("")
+
+    private fun pairBannerHtml(host: String?, dev: Devices.Device): String {
+        if (dev.kind !in PAIRABLE || host.isNullOrBlank() || PushPeers.isPaired(ctx, dev.id)) return ""
+        val broken = PushPeers.isBroken(ctx, dev.id)
+        val link = PushPeers.pairLink(ctx, dev, (if (tls != null) "https://" else "http://") + host, pageLang())
+        val line = if (broken) w("Notifications from this phone stopped") else w("Get files without a tap next time")
+        val act = if (broken) w("Reconnect") else w("Set up")
+        // one quiet line under everything: it's an extra, not what the page is for
+        return """<p id="pairb" class="pairl" hidden>${esc(line)} · <a href="${esc(link)}" target="_blank" rel="noopener">${esc(act)}</a></p>
+<style>.pairl{margin:18px 8px 4px;text-align:center;font-size:13px;line-height:1.5;color:var(--sub)}.pairl a{color:var(--link);font-weight:600;text-decoration:none}</style>
+<script>(function(){try{if(navigator.standalone)return;var m=/iPhone OS (\d+)_(\d+)/.exec(navigator.userAgent);var ok=m?(+m[1]>16||(+m[1]==16&&+m[2]>=4)):(!/Android/.test(navigator.userAgent)&&'PushManager' in window&&'serviceWorker' in navigator);if(ok)document.getElementById('pairb').hidden=false}catch(e){}})()</script>"""
+    }
+
+    /** Where the Home Screen web app lands after pairing ([name] = the iPhone, null = code expired). */
+    private fun pairedPage(peer: PushPeers.Peer?, host: String?): String {
+        val name = peer?.name
+        // the way back to the web app carries what it needs to reconnect or open this page by itself,
+        // in the #fragment (never sent to GitHub): this iPhone's id here, its secret, this phone's HTTPS address
+        val ip = host?.substringBefore(':')?.takeIf { it.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}")) }
+        val base = when {
+            tls != null && host != null -> "https://$host"
+            ip != null && ShareState.tlsPort > 0 -> "https://${TlsCert.hostFor(ip)}:${ShareState.tlsPort}"
+            else -> ""
+        }
+        val back = if (peer != null) "#i=${peer.id}&s=${peer.secret}" + (if (base.isNotEmpty()) "&b=" + java.net.URLEncoder.encode(base, "UTF-8") else "") else ""
+        val (head, sub) = if (name != null) w("All set") to esc(w("%s will get a notification when this phone sends it files.").replace("%s", name))
+        else w("This setup link has expired") to w("Open the AstraDrop page from the Android phone again and tap Set up.")
+        return """
+<!doctype html><html lang="${pageLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>AstraDrop</title><style>$CSS</style></head>
+<body><div class="wrap">${top(false)}<div class="up glass"><h2 class="msg">$head</h2><p class="sub">$sub</p>
+<p><a class="btn" href="${WebPush.SITE}?paired=${if (name != null) 1 else 0}&l=${pageLang()}${esc(back)}">${w("Done")}</a></p></div></div></body></html>
+""".trimIndent()
+    }
+
     private fun expiredPage(): String = """
 <!doctype html><html lang="${pageLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>AstraDrop</title><style>$CSS</style></head>
@@ -1235,10 +1350,10 @@ if(!typing()){var t=e.clipboardData.getData('text');if(t){var b=document.getElem
 <button id="bl" class="sb" onclick="tl()" aria-label="${w("Like")}">$HEART</button>
 </div>
 <div id="fp" class="fp" hidden></div>
-<div class="fb"><span id="fsz"></span><button id="bc" class="cb" onclick="cmp()">${w("Compress")}</button><button id="br" class="cb rv" onclick="rev()" hidden>${w("Original")}</button></div>
+<div class="fb"><span id="fsz"></span><button id="bc" class="cb" onclick="cmp()">${w("Compress")}</button><button id="br" class="cb rv" onclick="rev()" hidden>${w("Original")}</button><button class="cb p-dev" onclick="dlCur()">${w("Save")}</button></div>
 <div id="ft" class="toast" hidden></div>
 </div>
-<div id="selbar" class="pill" hidden><button id="sl" class="cb lkb" onclick="selLike()">♥ ${w("Like")}</button><button id="sc" class="cb" onclick="selCompress()">${w("Compress")}</button><button id="sp" class="cb sec" onclick="selPhotos()">${w("To Photos")}</button></div>
+<div id="selbar" class="pill" hidden><button id="sl" class="cb lkb" onclick="selLike()">♥ ${w("Like")}</button><button id="sc" class="cb" onclick="selCompress()">${w("Compress")}</button><button id="sp" class="cb sec p-ios" onclick="selPhotos()">${w("To Photos")}</button><button id="sd" class="cb p-dev" onclick="selDl()">${w("Save")}</button></div>
 <div id="svp" class="pill" hidden><span id="svt" class="pt"></span><button id="svb" class="cb" onclick="svGo()" disabled>${w("Save")}</button><button class="cb x" onclick="svStop()" aria-label="${w("Cancel")}">✕</button><div class="svprog"><div id="svfill"></div></div></div>
 <div id="bp" class="pill txt" hidden></div>
 <script>
@@ -1268,7 +1383,9 @@ function paint(){tOk();applyFlt();var n=0;C.forEach(function(c){var on=!!L[c.dat
 var flk=E('flk');if(flk)flk.hidden=n==0&&!likedOnly;if(n==0&&likedOnly)togLiked();
 var b=E('lb');if(b){b.disabled=n==0;b.textContent=tf('All ♥ to Files')+(n?' ('+n+')':'')}
 var lm=C.filter(function(c){return L[c.dataset.id]&&c.dataset.kind!='f'}).length;
-b=E('lp');if(b){b.disabled=lm==0;b.textContent=tf('All ♥ to Photos')+(lm?' ('+lm+')':'')}}
+b=E('lp');if(b){b.disabled=lm==0;b.textContent=tf('All ♥ to Photos')+(lm?' ('+lm+')':'')}
+b=E('la');if(b){b.disabled=n==0;b.textContent=tf('Save ♥')+(n?' ('+n+')':'')}
+b=E('lz');if(b){b.disabled=n==0;b.textContent=tf('Download ♥')+(n?' ('+n+')':'')}}
 var zS=1,zX=0,zY=0;
 function resetZoom(){zS=1;zX=0;zY=0;var fs=E('fs');if(!fs)return;fs.style.overflowY='scroll';
 [].forEach.call(fs.querySelectorAll('.sl img'),function(im){im.style.transform=''})}
@@ -1348,7 +1465,7 @@ var f=E('flt');if(f){if(SEL)f.hidden=!showSty;else applyFlt()}
 E('selbar').hidden=!SEL;document.body.classList.toggle('haspill',!!SEL||!!window.BUSY);
 E('cnt').textContent=SEL?(n?tf('Selected: %1',n):tf('Choose files')):CNT;
 var allL=n>0&&p.every(function(c){return L[c.dataset.id]});E('sl').disabled=!n;E('sl').textContent=allL?'♥ '+tf('Unlike'):'♥ '+tf('Like');
-E('sc').disabled=!p.some(canSq);E('sp').disabled=!p.some(isMedia)}
+E('sc').disabled=!p.some(canSq);E('sp').disabled=!p.some(isMedia);var sd=E('sd');if(sd)sd.disabled=!n}
 var dA=-1,dBase=null,dTarget=true,dOn=false,dArm=false,dTimer=0,dSX=0,dSY=0,dLX=0,dLY=0,dLast=-1,dScroll=0,dJust=false,dCorner=false,dMouse=false;
 function cardAt(x,y){var el=document.elementFromPoint(x,y),c=el&&el.closest?el.closest('.card[data-id]'):null;
 if(c&&!c.classList.contains('fhide'))return c;
@@ -1493,6 +1610,11 @@ function svGrow(n){try{if(MAX_SHARE<CAP_TOP&&n>=MAX_SHARE*0.6){MAX_SHARE=Math.mi
 localStorage.setItem(CAP_KEY,MAX_SHARE)}}catch(e){}}
 function svStop(){svTry(0);if(SV){SV.stop=true;if(SV.ac)try{SV.ac.abort()}catch(e){}}SV=null;E('svfill').style.width='0%';E('svp').hidden=true;document.body.classList.toggle('haspill',!!SEL||!!window.BUSY);if(typeof stale!='undefined'&&stale&&canReload())syncState()}
 function zipAll(){location.href='z'}
+/* Android and computers: plain downloads (Android: one file each, so they land in Downloads and the gallery) */
+function dl1(src){var a=document.createElement('a');a.href=src+'?dl=1';a.download='';document.body.appendChild(a);a.click();a.remove()}
+async function dlEach(cards){for(var i=0;i<cards.length;i++){dl1(cards[i].dataset.src);if(i<cards.length-1)await new Promise(function(r){setTimeout(r,700)})}}
+function selDl(){var p=picked();if(!p.length)return;selMode();if(document.body.classList.contains('pc')&&p.length>1)location.href='z?ids='+p.map(function(c){return c.dataset.id}).join(',');else dlEach(p)}
+function dlCur(){var m=M[cur];if(m)dl1(m.src)}
 function zipLiked(){var ids=C.filter(function(c){return L[c.dataset.id]}).map(function(c){return c.dataset.id});if(!ids.length)return;
 if(ids.length==1){var c=C.filter(function(x){return x.dataset.id==ids[0]})[0];location.href=c.dataset.src+'?dl=1';return}
 location.href='z?ids='+ids.join(',')}
@@ -1655,12 +1777,27 @@ paint();
         /** The app icon, served small by [serveIcon]. */
         private const val MARK = """<img class="mark" src="/icon.png?v=2" alt="">"""
         @Volatile private var iconPng: ByteArray? = null
+
+        /** The page's mark: the app icon's middle (cube and rings), 120 px. */
+        fun iconBytes(ctx: Context): ByteArray? = iconPng ?: try {
+            val src = BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_launcher_art)
+            // the art has a wide black margin: keep the middle (cube and rings) so it reads at this size
+            val m = (src.width * 0.17f).toInt()
+            val mid = Bitmap.createBitmap(src, m, m, src.width - 2 * m, src.height - 2 * m)
+            val small = Bitmap.createScaledBitmap(mid, 120, 120, true)
+            ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray().also { iconPng = it }
+        } catch (_: Exception) { null }
+
+        /** A one-card page in the sharing page's look (header with the mark, glass card). */
+        fun simplePage(lang: String, inner: String, css: String = "", script: String = "") = """<!doctype html><html lang="$lang"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>AstraDrop</title><style>$CSS$css</style></head>
+<body><div class="wrap"><header class="top">$MARK<h1>AstraDrop</h1></header><div class="up glass">$inner</div></div>$script</body></html>"""
         private const val PLUS = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>"""
         private const val ARROW = """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11.5L12 5.5l6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"""
 
         /** Every text the page's scripts show (see jsDict); the page sends their translations along. */
         private val JS_KEYS = listOf(
-            "All ♥ to Files", "All ♥ to Photos", "Big photo: you see a smaller copy here. Saving it from the list keeps the original.",
+            "All ♥ to Files", "All ♥ to Photos", "Save ♥", "Download ♥", "Big photo: you see a smaller copy here. Saving it from the list keeps the original.",
             "Preparing", "Restoring", "Compressing", "Compressed ✓", "Compress",
             "Swipe up or down. To save a photo to Photos, touch and hold it.", 
             "%1 s", "%1 min %2 s", "Waiting", "about %1 left",
@@ -1671,10 +1808,23 @@ paint();
             "Save %1 to Photos", "Error: %1", "Done ✓", "Sending %1 of %2: %3", "Sent %d file|Sent %d files",
             "Sent %1 of %2. Some failed: try again.",
             "Sent ✓", "Couldn't send. Try again.", "Copied ✓", "Copy",
-            "Cancelled", "HDR/AV1 video: if it does not play smoothly, download it to Files.",
+            "Cancelled", "No files found in folder", "HDR/AV1 video: if it does not play smoothly, download it to Files.",
             "Too big to save to Photos here: saving to Files instead.", "Download large files (%1)",
             "Safari ran out of memory. Bigger files now go to Files.",
         )
+
+        /** Normalizes a relative subfolder path sent from the web uploader, stripping traversal segments. */
+        internal fun cleanFolder(rawPath: String?): String {
+            if (rawPath.isNullOrBlank()) return ""
+            return rawPath.replace('\\', '/')
+                .split('/')
+                .asSequence()
+                .map { it.replace(Regex("[\\x00-\\x1f:*?\"<>|]"), "_").trim() }
+                .filter { it.isNotEmpty() && it != "." && it != ".." }
+                .take(8)
+                .joinToString("/")
+                .take(180)
+        }
 
         /**
          * Same AstraDrop look as the app: dark obsidian + champagne gold / light porcelain + ink,
@@ -1808,7 +1958,7 @@ border:1px solid rgba(255,255,255,.22);background:rgba(22,22,26,.64);-webkit-bac
 box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 16px rgba(0,0,0,.3);font-size:14px;line-height:1.4}
 .toast[hidden]{display:none}
 .tip{color:var(--sub);font-size:13px;line-height:1.55;margin:16px 4px 0}.empty{color:var(--sub);margin:4px}
-.up input{display:none}.bar{height:6px;background:var(--tile);border-radius:3px;margin-top:14px;overflow:hidden;display:none}
+.up input[type=file]{display:none}.bar{height:6px;background:var(--tile);border-radius:3px;margin-top:14px;overflow:hidden;display:none}
 .bar div{height:100%;width:0;background:var(--bar)}#ustat{font-size:13px;color:var(--sub);margin-top:8px}
 .txts{display:flex;flex-direction:column;gap:10px;margin:0 0 20px}.tx{padding:14px 14px 12px;-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}
 .tv{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.45;max-height:220px;overflow:auto;margin-bottom:10px}.tv a{color:var(--link)}
@@ -1844,8 +1994,8 @@ background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blu
 .card[data-kind=f]{flex-direction:row;align-items:center}.card[data-kind=f] .thumb{width:56px;flex:none;margin:8px}
 .card[data-kind=f] .meta{flex:1;padding:8px 4px}.card[data-kind=f] .act{padding:8px 12px}
 .badge{font-size:11px;padding:2px 7px}
-.tip{margin:14px 4px 0}.tip summary{cursor:pointer;font-weight:600;color:var(--link);list-style:none}.tip summary::-webkit-details-marker{display:none}
-.tip summary::after{content:" ›";display:inline-block;transition:transform .2s}.tip[open] summary::after{transform:rotate(90deg)}.tip p{margin:8px 0 0}
+.tip{margin:14px 4px 0}.tip summary{cursor:pointer;font-weight:600;color:var(--link);list-style:none;display:inline-flex;align-items:center;gap:7px}.tip summary::-webkit-details-marker{display:none}
+.tip summary::after{content:"";width:5px;height:5px;border-right:1.75px solid currentColor;border-bottom:1.75px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease;flex:none}.tip[open] summary::after{transform:rotate(45deg) translate(-1px,-1px)}.tip p{margin:8px 0 0}
 .up{padding:16px;margin-top:22px}.up h2{margin:2px 4px 12px}
 .drop{display:flex;align-items:center;gap:14px;padding:14px;border-radius:18px;cursor:pointer;border:1.5px dashed var(--edge);border:1.5px dashed color-mix(in srgb,var(--link) 55%,transparent);
 background:color-mix(in srgb,var(--link) 7%,transparent);transition:transform .12s ease}.drop:active{transform:scale(.98)}

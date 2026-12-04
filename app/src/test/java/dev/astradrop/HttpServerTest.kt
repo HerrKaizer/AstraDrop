@@ -329,4 +329,87 @@ class HttpServerTest {
         assertTrue(page2.contains("fromTwo"))
         assertFalse(page2.contains("fromOne"))
     }
+
+    @Test
+    fun pinPageExposesInputAndOneTimeCodeUnlocks() {
+        val code = PinPref.newOneTime()
+        val page = exchange("GET / HTTP/1.1\r\nHost: x\r\nUser-Agent: Chrome\r\nConnection: close\r\n\r\n")
+        assertTrue(page, page.startsWith("HTTP/1.1 200"))
+        assertTrue(page, page.contains("id=\"pin\""))
+        assertFalse(page, page.contains(".up input{display:none}"))
+        assertTrue(page, page.contains(".up input[type=file]{display:none}"))
+
+        val unlock = exchange(
+            "POST /pin HTTP/1.1\r\nHost: x\r\nUser-Agent: Chrome\r\nContent-Length: ${code.length}\r\nConnection: close\r\n\r\n$code"
+        )
+        assertTrue(unlock, unlock.startsWith("HTTP/1.1 200"))
+        assertTrue(unlock, unlock.contains("Set-Cookie: ad="))
+        assertTrue(unlock, unlock.contains("\"ok\":true"))
+        assertTrue(unlock, unlock.contains("\"url\":\"/${ShareState.token}/\""))
+    }
+
+    @Test
+    fun dragDropIsScopedToUploadBox() {
+        val t = ShareState.token
+        val page = exchange("GET /$t/ HTTP/1.1\r\nHost: x\r\n${cookie}Connection: close\r\n\r\n")
+        assertTrue(page, page.startsWith("HTTP/1.1 200"))
+        assertTrue(page, page.contains("box.addEventListener('drop'"))
+        assertTrue(page, page.contains("box.contains(e.target)"))
+        assertTrue(page, page.contains("dropEffect='none'"))
+        assertFalse(page, page.contains("document.addEventListener('drop',function(e){dragN=0;box.classList.remove('drag');if(e.dataTransfer"))
+        assertFalse(page, page.contains("content:\" ›\""))
+        assertTrue(page, page.contains(".tip summary{cursor:pointer;font-weight:600;color:var(--link);list-style:none;display:inline-flex;align-items:center;gap:7px}"))
+    }
+
+    @Test
+    fun folderUploadAcceptsRelativePathAndDropScriptWalksDirectories() {
+        assertEquals("Trip/Day 1/Day 2", HttpServer.cleanFolder("Trip\\Day 1/../Day 2"))
+        assertEquals("Vacation/Photos", HttpServer.cleanFolder("/./Vacation/../Photos/"))
+        assertEquals("", HttpServer.cleanFolder("../.."))
+
+        val t = ShareState.token
+        val page = exchange("GET /$t/ HTTP/1.1\r\nHost: x\r\n${cookie}Connection: close\r\n\r\n")
+        assertTrue(page, page.startsWith("HTTP/1.1 200"))
+        assertTrue(page, page.contains("webkitGetAsEntry"))
+        assertTrue(page, page.contains("createReader"))
+        assertTrue(page, page.contains("readEntries"))
+        assertTrue(page, page.contains("&p="))
+        assertTrue(page, page.contains("No files found in folder"))
+
+        val initResp = exchange("POST /$t/up/init?n=note.txt&m=text/plain&s=5&p=Work%2FNotes HTTP/1.1\r\nHost: x\r\n${cookie}Content-Length: 0\r\nConnection: close\r\n\r\n")
+        assertTrue(initResp, initResp.startsWith("HTTP/1.1 200"))
+        val id = Regex("\"id\":\"([^\"]+)\"").find(initResp)?.groupValues?.get(1) ?: ""
+        assertTrue("Expected staged upload id in $initResp", id.isNotEmpty())
+        val chunkResp = exchange("POST /$t/up/chunk?id=$id&off=0 HTTP/1.1\r\nHost: x\r\n${cookie}Content-Length: 5\r\nConnection: close\r\n\r\nhello")
+        assertTrue(chunkResp, chunkResp.startsWith("HTTP/1.1 200"))
+        assertTrue(chunkResp, chunkResp.contains("\"offset\":5"))
+    }
+
+    @Test
+    fun iphonePairsForPushAndBannerGoes() {
+        val t = ShareState.token
+        fun get(path: String, host: String = "x", ck: String = "") =
+            exchange("GET $path HTTP/1.1\r\nHost: $host\r\n${ck}Connection: close\r\n\r\n")
+        val page = get("/$t/", "192.168.1.5:8080", cookie)
+        assertTrue(page, page.contains("id=\"pairb\""))
+        val frag = Regex("herrkaizer\\.github\\.io/AstraDrop/#([A-Za-z0-9_-]+)").find(page)!!.groupValues[1]
+        val j = org.json.JSONObject(String(WebPush.unb64(frag)))
+        assertEquals("http://192.168.1.5:8080/pp", j.getString("u"))
+        assertEquals(65, WebPush.unb64(j.getString("k")).size)
+        val ua = WebPush.b64(WebPush.rawPublic(WebPush.newKeyPair().public as java.security.interfaces.ECPublicKey))
+        val auth = WebPush.b64(ByteArray(16) { it.toByte() })
+        val e = java.net.URLEncoder.encode("https://web.push.apple.com/QGuQyavXutnMH4qD1PKBV8", "UTF-8")
+        val bad = get("/pp?c=nope&e=$e&p=$ua&a=$auth")
+        assertTrue(bad, bad.startsWith("HTTP/1.1 403"))
+        val code = j.getString("c")
+        val ok = get("/pp?c=$code&e=$e&p=$ua&a=$auth")
+        assertTrue(ok, ok.startsWith("HTTP/1.1 200"))
+        val peers = PushPeers.all(testCtx)
+        assertEquals(1, peers.size)
+        assertEquals("https://web.push.apple.com/QGuQyavXutnMH4qD1PKBV8", peers[0].sub.endpoint)
+        // the code works once only
+        assertTrue(get("/pp?c=$code&e=$e&p=$ua&a=$auth").startsWith("HTTP/1.1 403"))
+        assertFalse(get("/$t/", "192.168.1.5:8080", cookie).contains("id=\"pairb\""))
+        PushPeers.remove(testCtx, peers[0].id)
+    }
 }

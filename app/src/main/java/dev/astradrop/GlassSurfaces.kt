@@ -39,8 +39,11 @@ import java.util.WeakHashMap
  * Pop-ups have no GlassBackdrop: there the pane is a translucent tint over the window blur.
  * Panes re-draw whenever their view moves on screen (scrolling, sections opening above them).
  */
+/** How much rounder every corner is than the sizes written in the code (24 dp cards → 30 dp). */
+const val ROUND = 1.25f
+
 class LiquidGlass(
-    private val radius: Float,
+    radius: Float,
     private val dark: Boolean,
     private val density: Float,
     /** 0 = on the backdrop, 1 = inside a card, 2 = inside a small card. */
@@ -56,7 +59,18 @@ class LiquidGlass(
     halo: Int = 0,
     /** Thin coloured rim on the outline (0 = none). */
     stroke: Int = 0,
+    /** Top-corner radius (defaults to [radius] for uniform corners). */
+    topRadius: Float = Float.NaN,
 ) : Drawable() {
+    /** The corners as drawn: all a little rounder ([ROUND]); a top set larger than the rest (the top cards) keeps its size. */
+    private val radius: Float = radius * ROUND
+    private val topRadius: Float = if (topRadius.isNaN() || topRadius <= radius) this.radius else topRadius
+    /** Corner radii, for a stand-in pane of the same shape (CardMorph). */
+    val cornerRadius: Float get() = radius
+    val cornerTop: Float get() = topRadius
+    /** Skips drawing (CardMorph records a card's content without its pane). */
+    var suppressed = false
+
     private val haloPaint = if (halo == 0) null else Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = halo
         maskFilter = BlurMaskFilter(9f * density, BlurMaskFilter.Blur.NORMAL)
@@ -69,6 +83,8 @@ class LiquidGlass(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val path = Path()
+    private val radii = FloatArray(8)
+    private val shadowPath = Path()
     private val loc = IntArray(2)
     private val cloc = IntArray(2)
     private val tintColor = tint ?: clearTint(level, dark)
@@ -122,11 +138,17 @@ class LiquidGlass(
 
     override fun onBoundsChange(bounds: Rect) {
         rect.set(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat())
+        val rTop = minOf(topRadius, rect.width() / 2, rect.height() / 2)
+        val rBot = minOf(radius, rect.width() / 2, rect.height() / 2)
+        radii[0] = rTop; radii[1] = rTop
+        radii[2] = rTop; radii[3] = rTop
+        radii[4] = rBot; radii[5] = rBot
+        radii[6] = rBot; radii[7] = rBot
         path.reset()
-        val r = minOf(radius, rect.width() / 2, rect.height() / 2)
-        path.addRoundRect(rect, r, r, Path.Direction.CW)
+        path.addRoundRect(rect, radii, Path.Direction.CW)
         shader.setFloatUniform("size", rect.width(), rect.height())
         shader.setFloatUniform("radius", radius)
+        shader.setFloatUniform("topRadius", topRadius)
         shader.setFloatUniform("bevel", 14f * density)
         shader.setFloatUniform("refr", 10f * density)
     }
@@ -138,7 +160,7 @@ class LiquidGlass(
     }
 
     override fun draw(canvas: Canvas) {
-        if (rect.isEmpty) return
+        if (rect.isEmpty || suppressed) return
         val b = bounds
         canvas.save()
         canvas.translate(b.left.toFloat(), b.top.toFloat())
@@ -156,16 +178,21 @@ class LiquidGlass(
             canvas.save()
             canvas.clipOutPath(path)
             shadowRect.set(rect); shadowRect.offset(0f, shadowDy)
-            val r = minOf(radius, rect.width() / 2, rect.height() / 2)
-            canvas.drawRoundRect(shadowRect, r, r, shadowPaint)
+            if (topRadius == radius) {
+                val r = minOf(radius, rect.width() / 2, rect.height() / 2)
+                canvas.drawRoundRect(shadowRect, r, r, shadowPaint)
+            } else {
+                shadowPath.reset()
+                shadowPath.addRoundRect(shadowRect, radii, Path.Direction.CW)
+                canvas.drawPath(shadowPath, shadowPaint)
+            }
             canvas.restore()
         }
         if (haloPaint != null) Glow.request(host())
         if (haloPaint != null && !parentClips) {
             canvas.save()
             canvas.clipOutPath(path)
-            val r = minOf(radius, rect.width() / 2, rect.height() / 2)
-            canvas.drawRoundRect(rect, r, r, haloPaint)
+            canvas.drawPath(path, haloPaint)
             canvas.restore()
         }
 
@@ -201,9 +228,19 @@ class LiquidGlass(
         paint.shader = shader
         canvas.drawRect(rect, paint)
         strokePaint?.let { sp ->
-            val r = minOf(radius, rect.width() / 2, rect.height() / 2)
+            val rTop = minOf(topRadius, rect.width() / 2, rect.height() / 2)
+            val rBot = minOf(radius, rect.width() / 2, rect.height() / 2)
             val i = sp.strokeWidth / 2
-            canvas.drawRoundRect(rect.left + i, rect.top + i, rect.right - i, rect.bottom - i, r - i, r - i, sp)
+            if (rTop == rBot) {
+                canvas.drawRoundRect(rect.left + i, rect.top + i, rect.right - i, rect.bottom - i, rBot - i, rBot - i, sp)
+            } else {
+                shadowRect.set(rect.left + i, rect.top + i, rect.right - i, rect.bottom - i)
+                val itop = (rTop - i).coerceAtLeast(0f)
+                val ibot = (rBot - i).coerceAtLeast(0f)
+                shadowPath.reset()
+                shadowPath.addRoundRect(shadowRect, floatArrayOf(itop, itop, itop, itop, ibot, ibot, ibot, ibot), Path.Direction.CW)
+                canvas.drawPath(shadowPath, sp)
+            }
         }
         canvas.restore()
     }
@@ -263,6 +300,7 @@ class LiquidGlass(
         private const val SRC = GlassBackdrop.WALL + """
 uniform float2 size;
 uniform float radius;
+uniform float topRadius;
 uniform float2 origin;
 uniform float hasBd;
 uniform float underA;
@@ -279,7 +317,8 @@ uniform float rimW;
 uniform float bandA;
 uniform float bandW;
 
-float sdRR(float2 p, float2 b, float r) {
+float sdRR(float2 p, float2 b, float rTop, float rBot) {
+    float r = p.y < 0.0 ? rTop : rBot;
     float2 q = abs(p) - b + float2(r);
     return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
@@ -287,8 +326,9 @@ float sdRR(float2 p, float2 b, float r) {
 half4 main(float2 fc) {
     float2 b = size * 0.5;
     float2 p = fc - b;
-    float r = min(radius, min(b.x, b.y));
-    float d = sdRR(p, b, r);
+    float rTop = min(topRadius, min(b.x, b.y));
+    float rBot = min(radius, min(b.x, b.y));
+    float d = sdRR(p, b, rTop, rBot);
     float cov = clamp(0.5 - d, 0.0, 1.0);
     if (cov <= 0.0) return half4(0.0);
 
@@ -310,8 +350,8 @@ half4 main(float2 fc) {
         return half4(Q * cov);
     }
 
-    float2 g = float2(sdRR(p + float2(1.0, 0.0), b, r) - sdRR(p - float2(1.0, 0.0), b, r),
-                      sdRR(p + float2(0.0, 1.0), b, r) - sdRR(p - float2(0.0, 1.0), b, r));
+    float2 g = float2(sdRR(p + float2(1.0, 0.0), b, rTop, rBot) - sdRR(p - float2(1.0, 0.0), b, rTop, rBot),
+                      sdRR(p + float2(0.0, 1.0), b, rTop, rBot) - sdRR(p - float2(0.0, 1.0), b, rTop, rBot));
     float2 n = g / max(length(g), 0.0001);
     float depth = max(-d, 0.0);
     float edge = 1.0 - clamp(depth / bevel, 0.0, 1.0);   // 1 at the rim, 0 on the flat top

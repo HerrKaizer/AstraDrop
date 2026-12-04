@@ -68,6 +68,9 @@ object Nav {
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
     )
 
+    /** This skin's "start by itself" list (Autostart, Auto launch, Background startup…), else app info. */
+    fun autostart(ctx: Context) = first(ctx, *Skin.autostartIntents(ctx).toTypedArray())
+
     fun appDetails(ctx: Context) = first(ctx,
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null)),
         Intent(Settings.ACTION_SETTINGS),

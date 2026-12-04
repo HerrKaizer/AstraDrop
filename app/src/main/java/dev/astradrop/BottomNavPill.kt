@@ -19,10 +19,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tanh
 
 data class BottomTab(val key: String, val label: String, val icon: Int)
 
@@ -260,7 +264,26 @@ class BottomNavPill(
 
     companion object {
         const val ICON_SHARE = 0
+        const val ICON_ANDROID = 1
         const val ICON_SETTINGS = 5
+
+        private const val GEAR_STEPS = 72
+        private val GEAR_X = FloatArray(GEAR_STEPS)
+        private val GEAR_Y = FloatArray(GEAR_STEPS)
+
+        init {
+            val rMid = 9.1
+            val rAmp = 1.4
+            val k = 2.1
+            val norm = tanh(k)
+            for (i in 0 until GEAR_STEPS) {
+                val theta = i * (2.0 * PI / GEAR_STEPS)
+                val w = tanh(k * cos(6.0 * (theta + PI / 2.0))) / norm
+                val r = rMid + rAmp * w
+                GEAR_X[i] = (r * cos(theta)).toFloat()
+                GEAR_Y[i] = (r * sin(theta)).toFloat()
+            }
+        }
 
         fun drawTabIcon(
             canvas: Canvas,
@@ -268,38 +291,130 @@ class BottomNavPill(
             cx: Float,
             cy: Float,
             boxPx: Float,
-            d: Float,
+            @Suppress("UNUSED_PARAMETER") d: Float,
             strokePaint: Paint,
             fillPaint: Paint,
             path: Path,
+            path2: Path,
             rect: RectF,
         ) {
-            val s = boxPx * 0.5f
+            val u = boxPx / 24f
             when (icon) {
                 ICON_SHARE -> {
-                    // a phone sending waves to the side, like the status card's icon
-                    rect.set(cx - s * 0.95f, cy - s * 0.92f, cx - s * 0.08f, cy + s * 0.92f)
-                    canvas.drawRoundRect(rect, 2.4f * d, 2.4f * d, strokePaint)
-                    canvas.drawLine(cx - s * 0.62f, cy + s * 0.58f, cx - s * 0.41f, cy + s * 0.58f, strokePaint)
-                    for (k in 1..2) {
-                        val rr = s * (0.30f + 0.42f * k)
-                        val ax = cx - s * 0.30f
-                        rect.set(ax - rr, cy - rr, ax + rr, cy + rr)
-                        canvas.drawArc(rect, -42f, 84f, false, strokePaint)
-                    }
+                    val prevStroke = strokePaint.strokeWidth
+                    // Left: Authentic Apple silhouette logo mapped from a 24x24 viewBox
+                    val acx = cx - 11.4f * u
+                    val sc = (boxPx * 0.78f) / 24f
+                    fun px(v: Float) = acx + (v - 11.85f) * sc
+                    fun py(v: Float) = cy + (v - 12f) * sc
+                    path.reset()
+                    path.moveTo(px(18.71f), py(19.5f))
+                    path.cubicTo(px(17.88f), py(20.74f), px(17.0f), py(21.95f), px(15.66f), py(21.97f))
+                    path.cubicTo(px(14.32f), py(22.0f), px(13.89f), py(21.18f), px(12.37f), py(21.18f))
+                    path.cubicTo(px(10.84f), py(21.18f), px(10.37f), py(21.95f), px(9.1f), py(22.0f))
+                    path.cubicTo(px(7.79f), py(22.05f), px(6.8f), py(20.68f), px(5.96f), py(19.47f))
+                    path.cubicTo(px(4.25f), py(17.0f), px(2.94f), py(12.45f), px(4.7f), py(9.39f))
+                    path.cubicTo(px(5.57f), py(7.87f), px(7.13f), py(6.91f), px(8.82f), py(6.88f))
+                    path.cubicTo(px(10.1f), py(6.86f), px(11.32f), py(7.75f), px(12.11f), py(7.75f))
+                    path.cubicTo(px(12.89f), py(7.75f), px(14.37f), py(6.68f), px(15.92f), py(6.84f))
+                    path.cubicTo(px(16.57f), py(6.87f), px(18.39f), py(7.1f), px(19.56f), py(8.82f))
+                    path.cubicTo(px(19.47f), py(8.88f), px(17.39f), py(10.1f), px(17.41f), py(12.63f))
+                    path.cubicTo(px(17.44f), py(15.65f), px(20.06f), py(16.66f), px(20.09f), py(16.67f))
+                    path.cubicTo(px(20.06f), py(16.74f), px(19.67f), py(18.11f), px(18.71f), py(19.5f))
+                    path.close()
+
+                    path.moveTo(px(13.0f), py(3.5f))
+                    path.cubicTo(px(13.73f), py(2.67f), px(14.94f), py(2.04f), px(15.94f), py(2.0f))
+                    path.cubicTo(px(16.07f), py(3.17f), px(15.6f), py(4.35f), px(14.9f), py(5.19f))
+                    path.cubicTo(px(14.21f), py(6.04f), px(13.07f), py(6.7f), px(11.95f), py(6.61f))
+                    path.cubicTo(px(11.8f), py(5.46f), px(12.36f), py(4.26f), px(13.0f), py(3.5f))
+                    path.close()
+                    canvas.drawPath(path, fillPaint)
+
+                    // Center: '/' slash
+                    val sx = cx + 0.4f * u
+                    strokePaint.strokeWidth = 1.6f * u
+                    canvas.drawLine(sx + 1.8f * u, cy - 7.5f * u, sx - 1.8f * u, cy + 7.5f * u, strokePaint)
+
+                    // Right: Soft rounded monitor icon (screen + stand + base)
+                    val mx = cx + 11.9f * u
+                    strokePaint.strokeWidth = 1.85f * u
+                    rect.set(mx - 6.6f * u, cy - 6.2f * u, mx + 6.6f * u, cy + 3.0f * u)
+                    canvas.drawRoundRect(rect, 2.2f * u, 2.2f * u, strokePaint)
+                    canvas.drawLine(mx, cy + 3.0f * u, mx, cy + 6.0f * u, strokePaint)
+                    canvas.drawLine(mx - 3.6f * u, cy + 6.0f * u, mx + 3.6f * u, cy + 6.0f * u, strokePaint)
+                    strokePaint.strokeWidth = prevStroke
+                }
+                ICON_ANDROID -> {
+                    val prevStroke = strokePaint.strokeWidth
+                    // Solo cute chubby full-figure Android mascot ("The Bot")
+                    val ax = cx
+                    val hr = 5.9f * u
+                    val headH = 5.6f * u
+                    val headBot = cy - 2.3f * u
+
+                    path.reset()
+                    rect.set(ax - hr, headBot - headH, ax + hr, headBot + headH)
+                    path.arcTo(rect, 180f, 180f, true)
+                    path.close()
+                    path2.reset()
+                    val eyeY = headBot - headH * 0.42f
+                    val eyeDx = hr * 0.44f
+                    val eyeR = 1.25f * u
+                    path2.addCircle(ax - eyeDx, eyeY, eyeR, Path.Direction.CW)
+                    path2.addCircle(ax + eyeDx, eyeY, eyeR, Path.Direction.CW)
+                    path.op(path2, Path.Op.DIFFERENCE)
+                    canvas.drawPath(path, fillPaint)
+
+                    strokePaint.strokeWidth = 1.55f * u
+                    canvas.drawLine(ax - hr * 0.40f, headBot - headH * 0.85f, ax - hr * 0.68f, headBot - headH * 1.32f, strokePaint)
+                    canvas.drawLine(ax + hr * 0.40f, headBot - headH * 0.85f, ax + hr * 0.68f, headBot - headH * 1.32f, strokePaint)
+
+                    val bodyTop = headBot + 0.9f * u
+                    val bodyBot = cy + 6.9f * u
+                    path2.reset()
+                    rect.set(ax - hr, bodyTop, ax + hr, bodyBot)
+                    val brTop = 0.9f * u
+                    val brBot = 4.6f * u
+                    path2.addRoundRect(
+                        rect,
+                        floatArrayOf(brTop, brTop, brTop, brTop, brBot, brBot, brBot, brBot),
+                        Path.Direction.CW,
+                    )
+                    canvas.drawPath(path2, fillPaint)
+
+                    val armW = 2.8f * u
+                    val armGap = 0.85f * u
+                    val armTop = bodyTop + 0.35f * u
+                    val armBot = bodyBot - 1.5f * u
+                    val armR = armW * 0.5f
+                    rect.set(ax - hr - armGap - armW, armTop, ax - hr - armGap, armBot)
+                    canvas.drawRoundRect(rect, armR, armR, fillPaint)
+                    rect.set(ax + hr + armGap, armTop, ax + hr + armGap + armW, armBot)
+                    canvas.drawRoundRect(rect, armR, armR, fillPaint)
+
+                    val legW = 3.0f * u
+                    val legTop = bodyBot - 1.9f * u
+                    val legBot = cy + 10.0f * u
+                    val legR = legW * 0.5f
+                    val legDx = hr * 0.43f
+                    rect.set(ax - legDx - legW * 0.5f, legTop, ax - legDx + legW * 0.5f, legBot)
+                    canvas.drawRoundRect(rect, legR, legR, fillPaint)
+                    rect.set(ax + legDx - legW * 0.5f, legTop, ax + legDx + legW * 0.5f, legBot)
+                    canvas.drawRoundRect(rect, legR, legR, fillPaint)
+                    strokePaint.strokeWidth = prevStroke
                 }
                 ICON_SETTINGS -> {
-                    val hw = s * 0.85f
-                    val ys = arrayOf(cy - 5.0f * d, cy, cy + 5.0f * d)
-                    val kx = arrayOf(cx + 2.4f * d, cx - 2.6f * d, cx + 1.2f * d)
-                    val kr = 1.9f * d
-                    for (i in 0..2) {
-                        val y = ys[i]
-                        val k = kx[i]
-                        if (k - kr > cx - hw) canvas.drawLine(cx - hw, y, k - kr, y, strokePaint)
-                        if (k + kr < cx + hw) canvas.drawLine(k + kr, y, cx + hw, y, strokePaint)
-                        canvas.drawCircle(k, y, kr, strokePaint)
+                    path.reset()
+                    path.moveTo(cx + GEAR_X[0] * u, cy + GEAR_Y[0] * u)
+                    for (i in 1 until GEAR_STEPS) {
+                        path.lineTo(cx + GEAR_X[i] * u, cy + GEAR_Y[i] * u)
                     }
+                    path.close()
+                    path2.reset()
+                    path2.addCircle(cx, cy, 4.0f * u, Path.Direction.CW)
+                    path.op(path2, Path.Op.DIFFERENCE)
+                    canvas.drawPath(path, fillPaint)
                 }
             }
         }
@@ -309,10 +424,12 @@ class BottomNavPill(
     private val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
 
     private val pad = 5f * d
-    private val outerRadius = 27f * d
-    private val iconBox = 17f * d
-    private val iconLabelGap = 6f * d
-    private val minSlotW = 34f * d
+    private val outerRadius = 28f * d
+    private val iconBox = 24f * d
+    private val iconLabelGap = 6.5f * d
+    private val minSlotW = 46f * d
+
+    private fun iconWidth(icon: Int): Float = if (icon == ICON_SHARE) 40f * d else iconBox
 
     private val layer = LiveGlassLayer(this, dark, d, outerRadius)
     private val inactiveIconColor = if (dark) Color.rgb(0xD8, 0xC6, 0xA8) else Color.rgb(0x6B, 0x5D, 0x4A)
@@ -328,7 +445,7 @@ class BottomNavPill(
         strokeWidth = if (p.fillStroke != 0) 1.2f * d else 1f * d
         color = if (p.fillStroke != 0) p.fillStroke else alphaColor(Color.WHITE, if (dark) 0.25f else 0.45f)
     }
-    private val baseLabelPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f, resources.displayMetrics)
+    private val baseLabelPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15f, resources.displayMetrics)
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = baseLabelPx
         typeface = fontMedium
@@ -336,7 +453,7 @@ class BottomNavPill(
     }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.75f * d
+        strokeWidth = 2.0f * d
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -348,6 +465,7 @@ class BottomNavPill(
     private var labelWidths = FloatArray(0)
     private var expand = FloatArray(0)
     private var extra = FloatArray(0)
+    private var slotMin = FloatArray(0)
     private var slotLeft = FloatArray(0)
     private var slotRight = FloatArray(0)
 
@@ -366,6 +484,7 @@ class BottomNavPill(
     private val thumbRect = RectF()
     private val iconRect = RectF()
     private val iconPath = Path()
+    private val iconPath2 = Path()
 
     private var animRunning = false
     private var animLastNs = 0L
@@ -427,6 +546,7 @@ class BottomNavPill(
         labelWidths = FloatArray(n) { i -> labelPaint.measureText(tabs[i].label) }
         expand = FloatArray(n)
         extra = FloatArray(n)
+        slotMin = FloatArray(n)
         slotLeft = FloatArray(n)
         slotRight = FloatArray(n)
         activeIdx = initialIndex.coerceIn(0, (n - 1).coerceAtLeast(0))
@@ -468,19 +588,23 @@ class BottomNavPill(
         if (n == 0 || width <= 0) return
         val trackLeft = pad
         val trackW = (width - 2f * pad).coerceAtLeast(1f)
+        var totalBase = 0f
         var totalExtra = 0f
         for (i in 0 until n) {
-            val e = expand[i] * (labelWidths[i] + 8f * d)
+            val minW = maxOf(minSlotW, iconWidth(tabs[i].icon) + 14f * d)
+            slotMin[i] = minW
+            totalBase += minW
+            val e = expand[i] * (labelWidths[i] + iconLabelGap + 10f * d)
             extra[i] = e
             totalExtra += e
         }
-        val maxExtra = (trackW - n * minSlotW).coerceAtLeast(0f)
-        val scale = if (totalExtra > maxExtra && totalExtra > 0f) maxExtra / totalExtra else 1f
-        val scaledExtra = totalExtra * scale
-        val baseW = (trackW - scaledExtra) / n
+        val rem = (trackW - totalBase).coerceAtLeast(0f)
+        val evenSpare = if (rem > totalExtra) (rem - totalExtra) / n else 0f
+        val extraScale = if (totalExtra > rem && totalExtra > 0f) rem / totalExtra else 1f
+        val baseScale = if (totalBase > trackW && totalBase > 0f) trackW / totalBase else 1f
         var x = trackLeft
         for (i in 0 until n) {
-            val w = baseW + extra[i] * scale
+            val w = slotMin[i] * baseScale + extra[i] * extraScale + evenSpare
             slotLeft[i] = x
             x += w
             slotRight[i] = if (i == n - 1) trackLeft + trackW else x
@@ -489,10 +613,15 @@ class BottomNavPill(
 
     fun preferredWidth(maxWidthPx: Int): Int {
         val n = tabs.size
-        val minW = minOf((236f * d).toInt(), maxWidthPx)
+        val minW = minOf((292f * d).toInt(), maxWidthPx)
         if (n == 0) return minW
-        val maxLbl = labelWidths.maxOrNull() ?: 0f
-        val need = (2f * pad + n * minSlotW + maxLbl + iconBox + iconLabelGap + 24f * d).toInt()
+        var baseSum = 0f
+        var maxExpand = 0f
+        for (i in 0 until n) {
+            baseSum += maxOf(minSlotW, iconWidth(tabs[i].icon) + 14f * d)
+            maxExpand = maxOf(maxExpand, labelWidths[i] + iconLabelGap + 14f * d)
+        }
+        val need = (2f * pad + baseSum + maxExpand + 12f * d).toInt()
         return need.coerceIn(minW, maxWidthPx)
     }
 
@@ -547,10 +676,11 @@ class BottomNavPill(
             val scx = (sl + sr) * 0.5f
             val t = expand[i].coerceIn(0f, 1f)
             val color = blendColor(inactiveIconColor, p.onAccent, t)
+            val iw = iconWidth(tabs[i].icon)
 
-            val availLbl = ((sr - sl) - iconBox - iconLabelGap - 8f * d).coerceAtLeast(1f)
+            val availLbl = ((sr - sl) - iw - iconLabelGap - 10f * d).coerceAtLeast(1f)
             val lw = labelWidths[i]
-            val fitScale = if (lw > availLbl) (availLbl / lw).coerceIn(0.65f, 1f) else 1f
+            val fitScale = if (t > 0.9f && lw > availLbl) (availLbl / lw).coerceIn(0.65f, 1f) else 1f
             labelPaint.textSize = baseLabelPx * fitScale
             val fm = labelPaint.fontMetrics
             val baseline = cy - (fm.ascent + fm.descent) * 0.5f
@@ -566,10 +696,10 @@ class BottomNavPill(
             }
             drawIcon(canvas, tabs[i].icon, iconCx, cy, color)
 
-            val labelAlpha = ((t - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            val labelAlpha = ((t - 0.70f) / 0.30f).coerceIn(0f, 1f)
             if (labelAlpha > 0.01f) {
                 labelPaint.color = alphaColor(color, labelAlpha)
-                val labelX = iconCx + iconBox * 0.5f + iconLabelGap
+                val labelX = iconCx + iw * 0.5f + iconLabelGap
                 canvas.save()
                 canvas.clipRect(sl - extraX, pad - extraY, sr + extraX, height - pad + extraY)
                 canvas.drawText(tabs[i].label, labelX, baseline, labelPaint)
@@ -583,7 +713,7 @@ class BottomNavPill(
     private fun drawIcon(canvas: Canvas, icon: Int, cx: Float, cy: Float, color: Int) {
         iconPaint.color = color
         iconFillPaint.color = color
-        drawTabIcon(canvas, icon, cx, cy, iconBox, d, iconPaint, iconFillPaint, iconPath, iconRect)
+        drawTabIcon(canvas, icon, cx, cy, iconBox, d, iconPaint, iconFillPaint, iconPath, iconPath2, iconRect)
     }
 
     private fun hitSlot(x: Float): Int {
