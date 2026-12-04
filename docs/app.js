@@ -1,0 +1,397 @@
+// AstraDrop Home Screen web app: pairs this iPhone with AstraDrop on an Android phone so the
+// phone can wake it with a notification (Web Push, iOS 16.4+), instead of an NFC tap or a QR code.
+//
+// The Android phone's page links here with a setup payload in the #fragment (never sent to the
+// server): {v, a: phone id, n: phone name, k: its push key, u: where to come back, c: one-time code}.
+// Safari can't get push, so the payload waits in a cookie (iOS 17+ copies cookies into the Home
+// Screen app) and, for iOS 16, as a code the user copies and pastes.
+(function () {
+  'use strict';
+
+  var L = {
+    de: {
+      'Send without a tap': 'Senden ohne Antippen',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Danach kann %s Dateien an dieses iPhone senden, ohne dass ihr die Handys aneinanderhaltet. Du bekommst eine Mitteilung und tippst darauf, um die Dateien zu öffnen.',
+      'Tap Share at the bottom of Safari.': 'Tippe unten in Safari auf Teilen.',
+      'Choose Add to Home Screen (it may be under More).': 'Wähle „Zum Home-Bildschirm“ (eventuell unter „Mehr“).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Öffne AstraDrop auf dem Home-Bildschirm und tippe auf „Mitteilungen erlauben“.',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'Unter iOS 16 kopiere zuerst den Einrichtungscode und füge ihn in der App ein.',
+      'Copy setup code': 'Einrichtungscode kopieren',
+      'Copied': 'Kopiert',
+      'This needs iOS 16.4 or newer.': 'Dafür ist iOS 16.4 oder neuer nötig.',
+      'Open this page on an iPhone.': 'Öffne diese Seite auf einem iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Öffne die AstraDrop-Seite vom Android-Handy und tippe auf „Einrichten“.',
+      'Pair with %s': 'Mit %s koppeln',
+      'Allow notifications': 'Mitteilungen erlauben',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Mitteilungen sind aus. Schalte sie unter Einstellungen → Mitteilungen → AstraDrop ein und versuche es noch einmal.',
+      "Couldn't set up notifications. Try again.": 'Mitteilungen konnten nicht eingerichtet werden. Versuch es noch einmal.',
+      'Your Android phones': 'Deine Android-Handys',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Wenn eines davon dir Dateien sendet, erscheint eine Mitteilung. Beide Handys brauchen Internet und dasselbe WLAN oder den Hotspot des Handys.',
+      'Remove': 'Entfernen',
+      'Paste setup code': 'Einrichtungscode einfügen',
+      "That isn't an AstraDrop setup code.": 'Das ist kein AstraDrop-Einrichtungscode.',
+      'All set': 'Fertig',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'Dieser Einrichtungslink ist abgelaufen. Tippe auf der Seite des Android-Handys noch einmal auf „Einrichten“.',
+      'Setting up…': 'Wird eingerichtet …'
+    },
+    es: {
+      'Send without a tap': 'Enviar sin acercar',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Cuando esté listo, %s podrá enviar archivos a este iPhone sin acercar los teléfonos. Te llegará una notificación y la tocas para abrir los archivos.',
+      'Tap Share at the bottom of Safari.': 'Toca Compartir abajo en Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Elige «Añadir a pantalla de inicio» (puede estar en «Más»).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Abre AstraDrop desde la pantalla de inicio y toca «Permitir notificaciones».',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'En iOS 16, copia primero el código de configuración y pégalo en la app.',
+      'Copy setup code': 'Copiar código',
+      'Copied': 'Copiado',
+      'This needs iOS 16.4 or newer.': 'Necesita iOS 16.4 o posterior.',
+      'Open this page on an iPhone.': 'Abre esta página en un iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Abre la página de AstraDrop desde el teléfono Android y toca «Configurar».',
+      'Pair with %s': 'Vincular con %s',
+      'Allow notifications': 'Permitir notificaciones',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Las notificaciones están desactivadas. Actívalas en Ajustes → Notificaciones → AstraDrop y vuelve a intentarlo.',
+      "Couldn't set up notifications. Try again.": 'No se pudieron configurar las notificaciones. Inténtalo de nuevo.',
+      'Your Android phones': 'Tus teléfonos Android',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Cuando uno te envíe archivos, aparecerá una notificación. Ambos teléfonos necesitan internet y la misma Wi-Fi o el punto de acceso del teléfono.',
+      'Remove': 'Quitar',
+      'Paste setup code': 'Pegar código',
+      "That isn't an AstraDrop setup code.": 'Eso no es un código de configuración de AstraDrop.',
+      'All set': 'Listo',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'El enlace de configuración ha caducado. Vuelve a tocar «Configurar» en la página del teléfono Android.',
+      'Setting up…': 'Configurando…'
+    },
+    fr: {
+      'Send without a tap': 'Envoyer sans contact',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Une fois configuré, %s peut envoyer des fichiers à cet iPhone sans rapprocher les téléphones. Vous recevez une notification et la touchez pour ouvrir les fichiers.',
+      'Tap Share at the bottom of Safari.': 'Touchez Partager en bas de Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Choisissez « Sur l\'écran d\'accueil » (parfois sous « Plus »).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Ouvrez AstraDrop depuis l\'écran d\'accueil et touchez « Autoriser les notifications ».',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'Sous iOS 16, copiez d\'abord le code de configuration et collez-le dans l\'app.',
+      'Copy setup code': 'Copier le code',
+      'Copied': 'Copié',
+      'This needs iOS 16.4 or newer.': 'Nécessite iOS 16.4 ou ultérieur.',
+      'Open this page on an iPhone.': 'Ouvrez cette page sur un iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Ouvrez la page AstraDrop depuis le téléphone Android et touchez « Configurer ».',
+      'Pair with %s': 'Associer à %s',
+      'Allow notifications': 'Autoriser les notifications',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Les notifications sont désactivées. Activez-les dans Réglages → Notifications → AstraDrop, puis réessayez.',
+      "Couldn't set up notifications. Try again.": 'Impossible de configurer les notifications. Réessayez.',
+      'Your Android phones': 'Vos téléphones Android',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quand l\'un d\'eux vous envoie des fichiers, une notification apparaît. Les deux téléphones ont besoin d\'internet et du même Wi-Fi ou du partage de connexion du téléphone.',
+      'Remove': 'Retirer',
+      'Paste setup code': 'Coller le code',
+      "That isn't an AstraDrop setup code.": 'Ce n\'est pas un code de configuration AstraDrop.',
+      'All set': 'C\'est prêt',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'Ce lien de configuration a expiré. Touchez à nouveau « Configurer » sur la page du téléphone Android.',
+      'Setting up…': 'Configuration…'
+    },
+    it: {
+      'Send without a tap': 'Invia senza avvicinare',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Una volta configurato, %s può inviare file a questo iPhone senza avvicinare i telefoni. Ricevi una notifica e la tocchi per aprire i file.',
+      'Tap Share at the bottom of Safari.': 'Tocca Condividi in basso in Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Scegli «Aggiungi alla schermata Home» (a volte sotto «Altro»).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Apri AstraDrop dalla schermata Home e tocca «Consenti notifiche».',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'Su iOS 16, copia prima il codice di configurazione e incollalo nell\'app.',
+      'Copy setup code': 'Copia codice',
+      'Copied': 'Copiato',
+      'This needs iOS 16.4 or newer.': 'Serve iOS 16.4 o successivo.',
+      'Open this page on an iPhone.': 'Apri questa pagina su un iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Apri la pagina di AstraDrop dal telefono Android e tocca «Configura».',
+      'Pair with %s': 'Abbina a %s',
+      'Allow notifications': 'Consenti notifiche',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Le notifiche sono disattivate. Attivale in Impostazioni → Notifiche → AstraDrop e riprova.',
+      "Couldn't set up notifications. Try again.": 'Impossibile configurare le notifiche. Riprova.',
+      'Your Android phones': 'I tuoi telefoni Android',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando uno di loro ti invia file, compare una notifica. Entrambi i telefoni devono avere internet e la stessa Wi-Fi o l\'hotspot del telefono.',
+      'Remove': 'Rimuovi',
+      'Paste setup code': 'Incolla codice',
+      "That isn't an AstraDrop setup code.": 'Questo non è un codice di configurazione di AstraDrop.',
+      'All set': 'Fatto',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'Il link di configurazione è scaduto. Tocca di nuovo «Configura» nella pagina del telefono Android.',
+      'Setting up…': 'Configurazione…'
+    },
+    pl: {
+      'Send without a tap': 'Wysyłanie bez zbliżania',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Po konfiguracji %s może wysyłać pliki na tego iPhone\'a bez zbliżania telefonów. Dostajesz powiadomienie i dotykasz go, aby otworzyć pliki.',
+      'Tap Share at the bottom of Safari.': 'Dotknij Udostępnij na dole Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Wybierz „Do ekranu początkowego” (może być w „Więcej”).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Otwórz AstraDrop z ekranu początkowego i dotknij „Zezwól na powiadomienia”.',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'W iOS 16 najpierw skopiuj kod konfiguracji i wklej go w aplikacji.',
+      'Copy setup code': 'Kopiuj kod',
+      'Copied': 'Skopiowano',
+      'This needs iOS 16.4 or newer.': 'Wymaga iOS 16.4 lub nowszego.',
+      'Open this page on an iPhone.': 'Otwórz tę stronę na iPhonie.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Otwórz stronę AstraDrop z telefonu z Androidem i dotknij „Skonfiguruj”.',
+      'Pair with %s': 'Połącz z %s',
+      'Allow notifications': 'Zezwól na powiadomienia',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Powiadomienia są wyłączone. Włącz je w Ustawienia → Powiadomienia → AstraDrop i spróbuj ponownie.',
+      "Couldn't set up notifications. Try again.": 'Nie udało się skonfigurować powiadomień. Spróbuj ponownie.',
+      'Your Android phones': 'Twoje telefony z Androidem',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Gdy któryś z nich wyśle Ci pliki, pojawi się powiadomienie. Oba telefony potrzebują internetu oraz tej samej sieci Wi-Fi lub hotspotu telefonu.',
+      'Remove': 'Usuń',
+      'Paste setup code': 'Wklej kod',
+      "That isn't an AstraDrop setup code.": 'To nie jest kod konfiguracji AstraDrop.',
+      'All set': 'Gotowe',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'Link konfiguracji wygasł. Dotknij ponownie „Skonfiguruj” na stronie telefonu z Androidem.',
+      'Setting up…': 'Konfigurowanie…'
+    },
+    pt: {
+      'Send without a tap': 'Enviar sem encostar',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Depois de configurado, %s pode enviar arquivos para este iPhone sem encostar os celulares. Você recebe uma notificação e toca nela para abrir os arquivos.',
+      'Tap Share at the bottom of Safari.': 'Toque em Compartilhar na parte de baixo do Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Escolha “Adicionar à Tela de Início” (pode estar em “Mais”).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Abra o AstraDrop pela Tela de Início e toque em “Permitir notificações”.',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'No iOS 16, copie primeiro o código de configuração e cole no app.',
+      'Copy setup code': 'Copiar código',
+      'Copied': 'Copiado',
+      'This needs iOS 16.4 or newer.': 'Requer iOS 16.4 ou mais recente.',
+      'Open this page on an iPhone.': 'Abra esta página em um iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Abra a página do AstraDrop pelo celular Android e toque em “Configurar”.',
+      'Pair with %s': 'Parear com %s',
+      'Allow notifications': 'Permitir notificações',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'As notificações estão desativadas. Ative em Ajustes → Notificações → AstraDrop e tente de novo.',
+      "Couldn't set up notifications. Try again.": 'Não foi possível configurar as notificações. Tente de novo.',
+      'Your Android phones': 'Seus celulares Android',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando um deles enviar arquivos, aparece uma notificação. Os dois celulares precisam de internet e da mesma Wi-Fi ou do hotspot do celular.',
+      'Remove': 'Remover',
+      'Paste setup code': 'Colar código',
+      "That isn't an AstraDrop setup code.": 'Isso não é um código de configuração do AstraDrop.',
+      'All set': 'Tudo pronto',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'O link de configuração expirou. Toque em “Configurar” na página do celular Android de novo.',
+      'Setting up…': 'Configurando…'
+    },
+    ru: {
+      'Send without a tap': 'Отправка без касания',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'После настройки %s сможет отправлять файлы на этот iPhone без касания. Придёт уведомление — нажмите на него, чтобы открыть файлы.',
+      'Tap Share at the bottom of Safari.': 'Нажмите «Поделиться» внизу Safari.',
+      'Choose Add to Home Screen (it may be under More).': 'Выберите «На экран «Домой»» (может быть в разделе «Ещё»).',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': 'Откройте AstraDrop с экрана «Домой» и нажмите «Разрешить уведомления».',
+      'On iOS 16, copy the setup code first and paste it in the app.': 'В iOS 16 сначала скопируйте код настройки и вставьте его в приложении.',
+      'Copy setup code': 'Скопировать код',
+      'Copied': 'Скопировано',
+      'This needs iOS 16.4 or newer.': 'Нужна iOS 16.4 или новее.',
+      'Open this page on an iPhone.': 'Откройте эту страницу на iPhone.',
+      'Open the AstraDrop page from the Android phone and tap Set up.': 'Откройте страницу AstraDrop с Android-телефона и нажмите «Настроить».',
+      'Pair with %s': 'Связать с %s',
+      'Allow notifications': 'Разрешить уведомления',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Уведомления выключены. Включите их в Настройки → Уведомления → AstraDrop и попробуйте снова.',
+      "Couldn't set up notifications. Try again.": 'Не удалось настроить уведомления. Попробуйте ещё раз.',
+      'Your Android phones': 'Ваши Android-телефоны',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Когда один из них отправит вам файлы, появится уведомление. Обоим телефонам нужен интернет и одна сеть Wi-Fi или точка доступа телефона.',
+      'Remove': 'Удалить',
+      'Paste setup code': 'Вставить код',
+      "That isn't an AstraDrop setup code.": 'Это не код настройки AstraDrop.',
+      'All set': 'Готово',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': 'Ссылка для настройки устарела. Снова нажмите «Настроить» на странице Android-телефона.',
+      'Setting up…': 'Настройка…'
+    },
+    zh: {
+      'Send without a tap': '无需碰触即可发送',
+      'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': '设置完成后，%s 无需碰触即可向这台 iPhone 发送文件。你会收到通知，点按即可打开文件。',
+      'Tap Share at the bottom of Safari.': '点按 Safari 底部的“分享”。',
+      'Choose Add to Home Screen (it may be under More).': '选择“添加到主屏幕”（可能在“更多”里）。',
+      'Open AstraDrop from your Home Screen and tap Allow notifications.': '从主屏幕打开 AstraDrop，然后点按“允许通知”。',
+      'On iOS 16, copy the setup code first and paste it in the app.': '在 iOS 16 上，请先拷贝设置代码，再在 App 中粘贴。',
+      'Copy setup code': '拷贝设置代码',
+      'Copied': '已拷贝',
+      'This needs iOS 16.4 or newer.': '需要 iOS 16.4 或更高版本。',
+      'Open this page on an iPhone.': '请在 iPhone 上打开此页面。',
+      'Open the AstraDrop page from the Android phone and tap Set up.': '打开 Android 手机上的 AstraDrop 页面，然后点按“设置”。',
+      'Pair with %s': '与 %s 配对',
+      'Allow notifications': '允许通知',
+      'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': '通知已关闭。请在“设置”→“通知”→“AstraDrop”中打开，然后重试。',
+      "Couldn't set up notifications. Try again.": '无法设置通知，请重试。',
+      'Your Android phones': '你的 Android 手机',
+      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': '当其中一台向你发送文件时，会出现通知。两台手机都需要联网，并连接同一 Wi-Fi 或该手机的热点。',
+      'Remove': '移除',
+      'Paste setup code': '粘贴设置代码',
+      "That isn't an AstraDrop setup code.": '这不是 AstraDrop 设置代码。',
+      'All set': '设置完成',
+      'That setup link has expired. Tap Set up on the Android phone\'s page again.': '设置链接已过期。请在 Android 手机的页面上再次点按“设置”。',
+      'Setting up…': '正在设置…'
+    }
+  };
+  var lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  var dict = L[lang] || {};
+  if (L[lang]) document.documentElement.lang = lang;
+  function t(s, arg) { var r = dict[s] || s; return arg == null ? r : r.replace('%s', arg); }
+
+  var app = document.getElementById('app');
+  var standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  var ios = /iPhone OS (\d+)_(\d+)/.exec(navigator.userAgent);
+  var iosMajor = ios ? +ios[1] : 0;
+  var iosOk = ios && (iosMajor > 16 || (iosMajor === 16 && +ios[2] >= 4));
+  var COOKIE = 'adp';
+  var SHARE = '<svg class="share" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V1.5M4.5 5 8 1.5 11.5 5M5 7.5H3v9h10v-9h-2"/></svg>';
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function b64uDecode(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return atob(s);
+  }
+  function b64uBytes(s) { var b = b64uDecode(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  /** A setup payload (base64url JSON) or null when it isn't one. */
+  function parse(raw) {
+    try {
+      raw = String(raw || '').trim().replace(/^.*#/, '');
+      if (!raw) return null;
+      var j = JSON.parse(decodeURIComponent(escape(b64uDecode(raw))));
+      if (j.v !== 1 || !j.a || !j.k || !j.c || !/^https?:\/\/[^/]+\/pp$/.test(j.u || '')) return null;
+      j.raw = raw;
+      return j;
+    } catch (e) { return null; }
+  }
+  function getCookie() { var m = /(?:^|;\s*)adp=([^;]+)/.exec(document.cookie); return m ? m[1] : null; }
+  function setCookie(v) { document.cookie = COOKIE + '=' + v + '; Max-Age=86400; Path=/; SameSite=Lax; Secure'; }
+  function clearCookie() { document.cookie = COOKIE + '=; Max-Age=0; Path=/; SameSite=Lax; Secure'; }
+
+  function phones() { try { return JSON.parse(localStorage.getItem('phones') || '[]'); } catch (e) { return []; } }
+  function savePhones(p) { localStorage.setItem('phones', JSON.stringify(p)); }
+  function used() { try { return JSON.parse(localStorage.getItem('used') || '[]'); } catch (e) { return []; } }
+  function markUsed(c) { var u = used(); u.push(c); localStorage.setItem('used', JSON.stringify(u.slice(-30))); }
+
+  var params = new URLSearchParams(location.search);
+  var fromHash = parse(location.hash.slice(1));
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  var pending = fromHash || parse(getCookie());
+  if (pending && used().indexOf(pending.c) >= 0) pending = null;
+  var note = '';
+
+  // back from the Android phone after pairing (its page links here with ?paired=1 or 0)
+  if (params.has('paired')) {
+    var last = localStorage.getItem('last');
+    if (params.get('paired') === '1') note = t('All set');
+    else {
+      note = t('That setup link has expired. Tap Set up on the Android phone\'s page again.');
+      if (last) savePhones(phones().filter(function (p) { return p.a !== last; }));
+    }
+    localStorage.removeItem('last');
+    history.replaceState(null, '', location.pathname);
+  }
+
+  function render() {
+    var h = '';
+    if (!standalone) h += safariView(); else h += appView();
+    if (note) h += '<p class="msg">' + esc(note) + '</p>';
+    app.innerHTML = h;
+    bind();
+  }
+
+  // ---------------- Safari: how to add it to the Home Screen
+  function safariView() {
+    if (fromHash) setCookie(fromHash.raw);
+    var h = '<div class="card"><h2>' + esc(t('Send without a tap')) + '</h2>';
+    if (!ios) return h + '<p class="sub">' + esc(t('Open this page on an iPhone.')) + '</p></div>';
+    if (!iosOk) return h + '<p class="sub">' + esc(t('This needs iOS 16.4 or newer.')) + '</p></div>';
+    if (!pending) return h + '<p class="sub">' + esc(t('Open the AstraDrop page from the Android phone and tap Set up.')) + '</p></div>';
+    h += '<p class="sub">' + esc(t('Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.', pending.n || 'Android')) + '</p>';
+    h += '<ol><li>' + esc(t('Tap Share at the bottom of Safari.')) + ' ' + SHARE + '</li>' +
+      '<li>' + esc(t('Choose Add to Home Screen (it may be under More).')) + '</li>' +
+      '<li>' + esc(t('Open AstraDrop from your Home Screen and tap Allow notifications.')) + '</li></ol>';
+    if (iosMajor < 17) {
+      h += '<p class="sub" style="margin-top:12px">' + esc(t('On iOS 16, copy the setup code first and paste it in the app.')) + '</p>' +
+        '<button class="btn soft" id="copy">' + esc(t('Copy setup code')) + '</button>';
+    }
+    return h + '</div>';
+  }
+
+  // ---------------- Home Screen app: pair, list, remove
+  function appView() {
+    var h = '';
+    if (pending) {
+      h += '<div class="card"><h2>' + esc(t('Pair with %s', pending.n || 'Android')) + '</h2>' +
+        '<p class="sub">' + esc(t('Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.', pending.n || 'Android')) + '</p>' +
+        '<button class="btn" id="allow">' + esc(t('Allow notifications')) + '</button></div>';
+    }
+    var list = phones();
+    if (list.length) {
+      h += '<div class="card"><h2>' + esc(t('Your Android phones')) + '</h2>';
+      list.forEach(function (p) {
+        h += '<div class="row"><span>' + esc(p.n || 'Android') + '</span><button class="lnk" data-rm="' + esc(p.a) + '">' + esc(t('Remove')) + '</button></div>';
+      });
+      h += '<p class="sub" style="margin-top:8px">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>';
+    }
+    if (!pending) {
+      h += '<div class="card">' + (list.length ? '' : '<h2>' + esc(t('Send without a tap')) + '</h2><p class="sub">' + esc(t('Open the AstraDrop page from the Android phone and tap Set up.')) + '</p>') +
+        '<button class="btn soft" id="paste">' + esc(t('Paste setup code')) + '</button></div>';
+    }
+    return h;
+  }
+
+  function bind() {
+    var c = document.getElementById('copy');
+    if (c) c.onclick = function () {
+      navigator.clipboard.writeText(pending.raw).then(function () { c.textContent = t('Copied'); });
+    };
+    var a = document.getElementById('allow');
+    if (a) a.onclick = function () { pair(a); };
+    var p = document.getElementById('paste');
+    if (p) p.onclick = function () {
+      navigator.clipboard.readText().then(function (txt) {
+        var j = parse(txt);
+        if (!j) { note = t("That isn't an AstraDrop setup code."); render(); return; }
+        pending = j; note = ''; render();
+      }, function () {});
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) {
+      b.onclick = function () { removePhone(b.getAttribute('data-rm')); };
+    });
+  }
+
+  function scopeFor(id) { return './d/' + encodeURIComponent(id) + '/'; }
+
+  function pair(btn) {
+    var target = pending;
+    btn.disabled = true;
+    btn.textContent = t('Setting up…');
+    // the permission prompt has to come straight from the tap
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error('denied');
+      return navigator.serviceWorker.register('sw.js', { scope: scopeFor(target.a) });
+    }).then(function (reg) {
+      return ready(reg).then(function () { return reg.pushManager.getSubscription(); }).then(function (old) {
+        return old ? old.unsubscribe() : null;
+      }).then(function () {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(target.k) });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      var list = phones().filter(function (p) { return p.a !== target.a; });
+      list.unshift({ a: target.a, n: target.n || 'Android', at: Date.now() });
+      savePhones(list);
+      markUsed(target.c);
+      clearCookie();
+      localStorage.setItem('last', target.a);
+      location.href = target.u + '?c=' + encodeURIComponent(target.c) + '&e=' + encodeURIComponent(j.endpoint) +
+        '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth);
+    }).catch(function (e) {
+      note = e && e.message === 'denied'
+        ? t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.')
+        : t("Couldn't set up notifications. Try again.");
+      render();
+    });
+  }
+
+  function ready(reg) {
+    return new Promise(function (res) {
+      var w = reg.installing || reg.waiting;
+      if (reg.active && !w) return res();
+      w.addEventListener('statechange', function () { if (w.state === 'activated') res(); });
+      setTimeout(res, 4000);
+    });
+  }
+
+  function removePhone(id) {
+    navigator.serviceWorker.getRegistration(scopeFor(id)).then(function (reg) {
+      if (!reg) return;
+      return reg.pushManager.getSubscription().then(function (s) { return s && s.unsubscribe(); })
+        .then(function () { return reg.unregister(); });
+    }).catch(function () {}).then(function () {
+      savePhones(phones().filter(function (p) { return p.a !== id; }));
+      note = '';
+      render();
+    });
+  }
+
+  render();
+})();
