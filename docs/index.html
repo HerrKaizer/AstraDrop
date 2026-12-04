@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0b08">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AstraDrop">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>AstraDrop</title>
+<style>
+:root{--bg:#0d0b08;--fg:#f4efe6;--sub:#b3aa9b;--gold:#e8b04a;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(120% 60% at 50% 0,#2a1f0d 0,var(--bg) 60%) fixed;color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 30px)}
+header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+header img{width:44px;height:44px;border-radius:11px}
+h1{font-size:24px;margin:0}
+h2{font-size:19px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:18px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.sub{color:var(--sub);margin:0}
+ol{margin:12px 0 0;padding-left:22px}
+ol li{margin:8px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 20px;border-radius:23px;border:0;background:linear-gradient(180deg,#f3c560,#d59a2c);color:#1c1606;font:600 16px -apple-system,system-ui,sans-serif;text-decoration:none;cursor:pointer;margin-top:14px}
+.btn.soft{background:transparent;color:var(--gold);border:1.5px solid var(--gold)}
+.btn:disabled{opacity:.5}
+.lnk{background:none;border:0;color:var(--gold);font:600 15px -apple-system,system-ui,sans-serif;padding:4px 0;cursor:pointer}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.msg{margin-top:12px;color:var(--gold)}
+.share{display:inline-block;vertical-align:-3px;width:16px;height:18px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="icon-180.png" alt=""><h1>AstraDrop</h1></header>
+  <div id="app"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
