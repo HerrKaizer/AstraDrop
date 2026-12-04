@@ -10,6 +10,11 @@
 
   var L = {
     de: {
+      'Notifications stopped. Tap Reconnect.': 'Mitteilungen gestoppt. Tippe auf „Neu verbinden“.',
+      'Reconnect': 'Neu verbinden',
+      'Send files': 'Dateien senden',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': '%s ist nicht erreichbar. AstraDrop muss darauf teilen, und beide brauchen dasselbe WLAN oder dieses iPhone im Hotspot des Handys.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Öffne die AstraDrop-Seite auf %s (Handys aneinanderhalten oder Code scannen) und tippe dort auf „Neu verbinden“.',
       'Opening the files…': 'Dateien werden geöffnet …',
       'Open files': 'Dateien öffnen',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Von deinem Android-Handy. Beide müssen im selben WLAN oder im Hotspot des Handys sein.',
@@ -38,6 +43,11 @@
       'Setting up…': 'Wird eingerichtet …'
     },
     es: {
+      'Notifications stopped. Tap Reconnect.': 'Las notificaciones se detuvieron. Toca Reconectar.',
+      'Reconnect': 'Reconectar',
+      'Send files': 'Enviar archivos',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'No se puede conectar con %s. AstraDrop tiene que estar compartiendo en él y ambos necesitan la misma Wi-Fi, o este iPhone en su punto de acceso.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Abre la página de AstraDrop en %s (acerca los teléfonos o escanea su código) y toca Reconectar allí.',
       'Opening the files…': 'Abriendo los archivos…',
       'Open files': 'Abrir archivos',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Desde tu teléfono Android. Ambos deben estar en la misma Wi-Fi o en el punto de acceso del teléfono.',
@@ -66,6 +76,11 @@
       'Setting up…': 'Configurando…'
     },
     fr: {
+      'Notifications stopped. Tap Reconnect.': 'Les notifications se sont arrêtées. Touchez Reconnecter.',
+      'Reconnect': 'Reconnecter',
+      'Send files': 'Envoyer des fichiers',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'Impossible de joindre %s. AstraDrop doit y partager, et les deux doivent être sur le même Wi-Fi, ou cet iPhone sur son partage de connexion.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Ouvrez la page AstraDrop sur %s (approchez les téléphones ou scannez son code) et touchez Reconnecter.',
       'Opening the files…': 'Ouverture des fichiers…',
       'Open files': 'Ouvrir les fichiers',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Depuis votre téléphone Android. Les deux doivent être sur le même Wi-Fi ou le partage de connexion du téléphone.',
@@ -94,6 +109,11 @@
       'Setting up…': 'Configuration…'
     },
     it: {
+      'Notifications stopped. Tap Reconnect.': 'Le notifiche si sono interrotte. Tocca Riconnetti.',
+      'Reconnect': 'Riconnetti',
+      'Send files': 'Invia file',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'Impossibile raggiungere %s. AstraDrop deve condividere su di esso ed entrambi devono essere sulla stessa Wi-Fi, o questo iPhone sul suo hotspot.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Apri la pagina di AstraDrop su %s (avvicina i telefoni o scansiona il codice) e tocca Riconnetti.',
       'Opening the files…': 'Apertura dei file…',
       'Open files': 'Apri i file',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Dal tuo telefono Android. Devono essere sulla stessa Wi-Fi o sull\'hotspot del telefono.',
@@ -122,6 +142,11 @@
       'Setting up…': 'Configurazione…'
     },
     pl: {
+      'Notifications stopped. Tap Reconnect.': 'Powiadomienia przestały działać. Stuknij Połącz ponownie.',
+      'Reconnect': 'Połącz ponownie',
+      'Send files': 'Wyślij pliki',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'Nie można połączyć się z %s. AstraDrop musi na nim udostępniać, a oba muszą być w tej samej sieci Wi-Fi albo ten iPhone w jego hotspocie.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Otwórz stronę AstraDrop na %s (zbliż telefony lub zeskanuj kod) i stuknij tam Połącz ponownie.',
       'Opening the files…': 'Otwieranie plików…',
       'Open files': 'Otwórz pliki',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Z Twojego telefonu z Androidem. Oba muszą być w tej samej sieci Wi-Fi lub w hotspocie telefonu.',
@@ -150,6 +175,11 @@
       'Setting up…': 'Konfigurowanie…'
     },
     pt: {
+      'Notifications stopped. Tap Reconnect.': 'As notificações pararam. Toque em Reconectar.',
+      'Reconnect': 'Reconectar',
+      'Send files': 'Enviar arquivos',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'Não foi possível acessar %s. O AstraDrop precisa estar compartilhando nele, e os dois precisam do mesmo Wi-Fi ou deste iPhone no roteador dele.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Abra a página do AstraDrop em %s (encoste os celulares ou leia o código) e toque em Reconectar.',
       'Opening the files…': 'Abrindo os arquivos…',
       'Open files': 'Abrir arquivos',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Do seu celular Android. Os dois precisam estar no mesmo Wi-Fi ou no roteador do celular.',
@@ -178,6 +208,11 @@
       'Setting up…': 'Configurando…'
     },
     ru: {
+      'Notifications stopped. Tap Reconnect.': 'Уведомления перестали приходить. Нажмите «Переподключить».',
+      'Reconnect': 'Переподключить',
+      'Send files': 'Отправить файлы',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': 'Не удаётся связаться с %s. На нём должен быть включён обмен в AstraDrop, а оба устройства — в одной сети Wi-Fi или этот iPhone — в его точке доступа.',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': 'Откройте страницу AstraDrop на %s (приложите телефоны или отсканируйте код) и нажмите там «Переподключить».',
       'Opening the files…': 'Открываем файлы…',
       'Open files': 'Открыть файлы',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'С вашего Android-телефона. Оба должны быть в одной сети Wi-Fi или в точке доступа телефона.',
@@ -206,6 +241,11 @@
       'Setting up…': 'Настройка…'
     },
     zh: {
+      'Notifications stopped. Tap Reconnect.': '通知已停止。轻点“重新连接”。',
+      'Reconnect': '重新连接',
+      'Send files': '发送文件',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.': '无法连接 %s。它需要在 AstraDrop 中开启共享，并且两部手机需在同一 Wi-Fi，或此 iPhone 连接它的热点。',
+      'Open AstraDrop\'s page on %s (tap the phones or scan its code) and tap Reconnect there.': '在 %s 上打开 AstraDrop 页面（碰一碰手机或扫描二维码），然后在那里轻点“重新连接”。',
       'Opening the files…': '正在打开文件…',
       'Open files': '打开文件',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': '来自你的安卓手机。两部手机需要在同一 Wi-Fi 或手机热点下。',
@@ -282,6 +322,20 @@
   function setCookie(v) { document.cookie = COOKIE + '=' + v + '; Max-Age=86400; Path=/; SameSite=Lax; Secure'; }
   function clearCookie() { document.cookie = COOKIE + '=; Max-Age=0; Path=/; SameSite=Lax; Secure'; }
 
+  /** True when [base] (a phone's https://…local-ip.sh:port) answers within [ms]. */
+  function reach(base, ms) {
+    return new Promise(function (res) {
+      var over = false;
+      var to = setTimeout(function () { over = true; res(false); }, ms || 3000);
+      fetch(base + '/ping?' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).then(function () {
+        if (!over) { clearTimeout(to); res(true); }
+      }, function () { if (!over) { clearTimeout(to); res(false); } });
+    });
+  }
+  function phoneOf(a) { return phones().filter(function (p) { return p.a === a; })[0] || null; }
+  function updatePhone(a, f) { savePhones(phones().map(function (p) { if (p.a === a) f(p); return p; })); }
+  function safari(u) { return iosMajor >= 17 && /^https:/.test(u) ? 'x-safari-' + u : u; }
+
   function phones() { try { return JSON.parse(localStorage.getItem('phones') || '[]'); } catch (e) { return []; } }
   function savePhones(p) { localStorage.setItem('phones', JSON.stringify(p)); }
   function used() { try { return JSON.parse(localStorage.getItem('used') || '[]'); } catch (e) { return []; } }
@@ -292,8 +346,12 @@
   // from a notification: the Android phone's page, only ever an address on the local network
   var go = params.get('go');
   if (go && !/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\//.test(go)) go = null;
-  if (params.has('go') || params.has('l')) history.replaceState(null, '', location.pathname);
-  var fromHash = parse(location.hash.slice(1));
+  var goA = params.get('a');
+  if (go && goA && /^https:/.test(go)) updatePhone(goA, function (p) { p.b = new URL(go).origin; });
+  if (params.has('go') || params.has('l')) history.replaceState(null, '', location.pathname + location.hash);
+  // back from pairing or reconnecting: #i=<this iPhone's id there>&s=<its secret>&b=<the phone's HTTPS address>
+  var back = new URLSearchParams(location.hash.slice(1));
+  var fromHash = back.has('s') ? null : parse(location.hash.slice(1));
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   var pending = fromHash || parse(getCookie());
   if (pending && pending.l) setLang(pending.l, true);
@@ -304,12 +362,21 @@
   // back from the Android phone after pairing (its page links here with ?paired=1 or 0)
   if (params.has('paired')) {
     var last = localStorage.getItem('last');
-    if (params.get('paired') === '1') { note = t('All set'); done = true; }
+    if (params.get('paired') === '1') {
+      note = t('All set'); done = true;
+      var ep = localStorage.getItem('lastep');
+      if (last) updatePhone(last, function (p) {
+        if (back.get('i') && back.get('s')) { p.i = back.get('i'); p.s = back.get('s'); }
+        if (/^https:\/\/[^/]+\.local-ip\.sh(:\d+)?$/.test(back.get('b') || '')) p.b = back.get('b');
+        if (ep) p.ep = ep;
+      });
+    }
     else {
       note = t('That setup link has expired. Tap Set up on the Android phone\'s page again.');
       if (last) savePhones(phones().filter(function (p) { return p.a !== last; }));
     }
     localStorage.removeItem('last');
+    localStorage.removeItem('lastep');
     history.replaceState(null, '', location.pathname);
   }
 
@@ -317,12 +384,23 @@
     if (go) {
       // in Safari itself (iOS 17+ opens x-safari-… there), not in the Home Screen app's own
       // browser sheet, whose ✕ sits right above the page's and closes everything
-      var target = iosMajor >= 17 && /^https:/.test(go) ? 'x-safari-' + go : go;
+      var target = safari(go), from = phoneOf(goA);
       app.innerHTML = '<div class="card"><h2>' + esc(t('Opening the files…')) + '</h2>' +
-        '<p class="sub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
+        '<p class="sub" id="gosub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
         '<a class="btn" href="' + esc(target) + '">' + esc(t('Open files')) + '</a></div>';
+      var base = /^https:/.test(go) ? new URL(go).origin : null;
       go = null;
-      setTimeout(function () { location.href = target; }, 60);
+      if (!base) { setTimeout(function () { location.href = target; }, 60); return; }
+      // not on the same network yet: say so, and open the moment the phone answers
+      (function tryOpen(first) {
+        reach(base, first ? 2500 : 2000).then(function (ok) {
+          if (ok) { location.href = target; return; }
+          var el = document.getElementById('gosub');
+          if (!el) return;
+          el.textContent = t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", from ? from.n : 'Android');
+          setTimeout(function () { if (document.visibilityState === 'visible') tryOpen(false); else document.addEventListener('visibilitychange', function v() { document.removeEventListener('visibilitychange', v); tryOpen(false); }); }, 1500);
+        });
+      })(true);
       return;
     }
     var h = '';
@@ -363,7 +441,15 @@
     if (list.length) {
       h += '<div class="card"><h2>' + esc(t('Your Android phones')) + '</h2>';
       list.forEach(function (p) {
-        h += '<div class="row"><span>' + esc(p.n || 'Android') + '</span><button class="lnk" data-rm="' + esc(p.a) + '">' + esc(t('Remove')) + '</button></div>';
+        var can = p.i && p.s && p.b;
+        h += '<div class="row"><span>' + esc(p.n || 'Android') + '</span><span>' +
+          (can ? '<button class="lnk" data-send="' + esc(p.a) + '">' + esc(t('Send files')) + '</button> &nbsp; ' : '') +
+          '<button class="lnk" data-rm="' + esc(p.a) + '">' + esc(t('Remove')) + '</button></span></div>';
+        if (dead[p.a]) {
+          h += can && p.k
+            ? '<p class="sub">' + esc(t('Notifications stopped. Tap Reconnect.')) + ' <button class="lnk" data-rc="' + esc(p.a) + '">' + esc(t('Reconnect')) + '</button></p>'
+            : '<p class="sub">' + esc(t("Open AstraDrop's page on %s (tap the phones or scan its code) and tap Reconnect there.", p.n || 'Android')) + '</p>';
+        }
       });
       h += '<p class="sub" style="margin-top:8px">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>';
     }
@@ -390,6 +476,12 @@
         pending = j; note = ''; render();
       }, function () {});
     };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-send]'), function (b) {
+      b.onclick = function () { sendTo(phoneOf(b.getAttribute('data-send'))); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rc]'), function (b) {
+      b.onclick = function () { reconnect(phoneOf(b.getAttribute('data-rc')), b); };
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function (b) {
       b.onclick = function () { removePhone(b.getAttribute('data-rm')); };
     });
@@ -414,11 +506,13 @@
     }).then(function (sub) {
       var j = sub.toJSON();
       var list = phones().filter(function (p) { return p.a !== target.a; });
-      list.unshift({ a: target.a, n: target.n || 'Android', at: Date.now() });
+      var prev = phoneOf(target.a) || {};
+      list.unshift({ a: target.a, n: target.n || 'Android', at: Date.now(), k: target.k, i: prev.i, s: prev.s, b: prev.b });
       savePhones(list);
       markUsed(target.c);
       clearCookie();
       localStorage.setItem('last', target.a);
+      localStorage.setItem('lastep', j.endpoint);
       location.href = target.u + '?c=' + encodeURIComponent(target.c) + '&e=' + encodeURIComponent(j.endpoint) +
         '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth);
     }).catch(function (e) {
@@ -435,6 +529,60 @@
       if (reg.active && !w) return res();
       w.addEventListener('statechange', function () { if (w.state === 'activated') res(); });
       setTimeout(res, 4000);
+    });
+  }
+
+  /** iOS dropped this phone's subscription: make a new one (needs this tap) and give it to the phone. */
+  function reconnect(p, btn) {
+    if (!p) return;
+    btn.disabled = true;
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error('denied');
+      return navigator.serviceWorker.register('sw.js', { scope: scopeFor(p.a) });
+    }).then(function (reg) {
+      return ready(reg).then(function () {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(p.k) });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return reach(p.b).then(function (ok) {
+        if (!ok) throw new Error('far');
+        localStorage.setItem('last', p.a);
+        localStorage.setItem('lastep', j.endpoint);
+        location.href = p.b + '/pr?i=' + encodeURIComponent(p.i) + '&s=' + encodeURIComponent(p.s) + '&e=' + encodeURIComponent(j.endpoint) +
+          '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth);
+      });
+    }).catch(function (e) {
+      note = e && e.message === 'denied'
+        ? t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.')
+        : e && e.message === 'far'
+          ? t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", p.n || 'Android')
+          : t("Couldn't set up notifications. Try again.");
+      render();
+    });
+  }
+
+  /** Opens the phone's page in Safari to send it files, when it can be reached. */
+  function sendTo(p) {
+    if (!p) return;
+    reach(p.b).then(function (ok) {
+      if (ok) { location.href = safari(p.b + '/ps?i=' + encodeURIComponent(p.i) + '&s=' + encodeURIComponent(p.s)); return; }
+      note = t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", p.n || 'Android');
+      render();
+    });
+  }
+
+  /** Which paired phones lost their notifications (iOS drops a subscription now and then). */
+  var dead = {};
+  function checkSubs() {
+    if (!standalone || !navigator.serviceWorker) return;
+    phones().forEach(function (p) {
+      navigator.serviceWorker.getRegistration(scopeFor(p.a)).then(function (reg) {
+        return reg ? reg.pushManager.getSubscription() : null;
+      }).then(function (sub) {
+        var lost = !sub || (p.ep && sub.endpoint !== p.ep);
+        if (lost !== !!dead[p.a]) { dead[p.a] = lost; if (!document.getElementById('gosub')) render(); }
+      }).catch(function () {});
     });
   }
 
@@ -455,4 +603,5 @@
     navigator.serviceWorker.getRegistration(scopeFor(p.a)).then(function (r) { if (r) r.update(); }).catch(function () {});
   });
   render();
+  checkSubs();
 })();
