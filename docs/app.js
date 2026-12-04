@@ -299,10 +299,13 @@
 
   function render() {
     if (go) {
+      // in Safari itself (iOS 17+ opens x-safari-… there), not in the Home Screen app's own
+      // browser sheet, whose ✕ sits right above the page's and closes everything
+      var target = iosMajor >= 17 ? 'x-safari-' + go : go;
       app.innerHTML = '<div class="card"><h2>' + esc(t('Opening the files…')) + '</h2>' +
         '<p class="sub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
-        '<a class="btn" href="' + esc(go) + '">' + esc(t('Open files')) + '</a></div>';
-      var target = go; go = null;
+        '<a class="btn" href="' + esc(target) + '">' + esc(t('Open files')) + '</a></div>';
+      go = null;
       setTimeout(function () { location.href = target; }, 60);
       return;
     }
@@ -347,9 +350,10 @@
       });
       h += '<p class="sub" style="margin-top:8px">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>';
     }
-    if (!pending) {
+    var paste = iosMajor > 0 && iosMajor < 17;
+    if (!pending && (paste || !list.length)) {
       h += '<div class="card">' + (list.length ? '' : '<h2>' + esc(t('Send without a tap')) + '</h2><p class="sub">' + esc(t('Open the AstraDrop page from the Android phone and tap Set up.')) + '</p>') +
-        '<button class="btn soft" id="paste">' + esc(t('Paste setup code')) + '</button></div>';
+        (paste ? '<button class="btn soft" id="paste">' + esc(t('Paste setup code')) + '</button>' : '') + '</div>';
     }
     return h;
   }
