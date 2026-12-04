@@ -34,10 +34,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Mitteilungen sind aus. Schalte sie unter Einstellungen → Mitteilungen → AstraDrop ein und versuche es noch einmal.',
       "Couldn't set up notifications. Try again.": 'Mitteilungen konnten nicht eingerichtet werden. Versuch es noch einmal.',
       'Paired phones': 'Gekoppelte Handys',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Keine Verbindung zu %s. AstraDrop muss dort teilen, und beide brauchen dasselbe WLAN oder diesen Computer in seinem Hotspot.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Danach kann %s diesem Computer Dateien ohne Antippen senden. Du bekommst eine Mitteilung und klickst darauf, um die Dateien zu öffnen.',
+      'Add a desktop shortcut': 'Desktop-Verknüpfung hinzufügen',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Installiere AstraDrop als App, um mit einem Klick Dateien ans Handy zu senden.',
+      'Install': 'Installieren',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Mitteilungen sind blockiert. Erlaube sie für diese Seite im Browser und versuche es erneut.',
       'Cancel': 'Abbrechen',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s kann dir dann keine Dateien mehr ohne Antippen senden, bis du es erneut einrichtest.',
       'To send files from here, set it up again from its page once.': 'Um von hier Dateien zu senden, richte es einmal erneut über seine Seite ein.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Wenn eines davon dir Dateien sendet, erscheint eine Mitteilung. Beide Handys brauchen Internet und dasselbe WLAN oder den Hotspot des Handys.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Wenn eines davon dir Dateien sendet, erscheint eine Mitteilung. Beide brauchen Internet und dasselbe WLAN oder den Hotspot des Handys.',
       'Remove': 'Entfernen',
       'Paste setup code': 'Einrichtungscode einfügen',
       "That isn't an AstraDrop setup code.": 'Das ist kein AstraDrop-Einrichtungscode.',
@@ -70,10 +76,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Las notificaciones están desactivadas. Actívalas en Ajustes → Notificaciones → AstraDrop y vuelve a intentarlo.',
       "Couldn't set up notifications. Try again.": 'No se pudieron configurar las notificaciones. Inténtalo de nuevo.',
       'Paired phones': 'Teléfonos vinculados',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'No se puede conectar con %s. AstraDrop debe estar compartiendo en él, y ambos necesitan la misma Wi-Fi o este ordenador en su punto de acceso.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Después, %s podrá enviar archivos a este ordenador sin acercar los teléfonos. Recibirás una notificación y haces clic en ella para abrir los archivos.',
+      'Add a desktop shortcut': 'Añadir un acceso directo',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Instala AstraDrop como app para enviar archivos al teléfono con un clic.',
+      'Install': 'Instalar',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Las notificaciones están bloqueadas. Permítelas para este sitio en el navegador y vuelve a intentarlo.',
       'Cancel': 'Cancelar',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s no podrá enviarte archivos sin acercar los teléfonos hasta que lo configures de nuevo.',
       'To send files from here, set it up again from its page once.': 'Para enviar archivos desde aquí, vuelve a configurarlo una vez desde su página.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Cuando uno te envíe archivos, aparecerá una notificación. Ambos teléfonos necesitan internet y la misma Wi-Fi o el punto de acceso del teléfono.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Cuando uno te envíe archivos, aparecerá una notificación. Ambos necesitan internet y la misma Wi-Fi o el punto de acceso del teléfono.',
       'Remove': 'Quitar',
       'Paste setup code': 'Pegar código',
       "That isn't an AstraDrop setup code.": 'Eso no es un código de configuración de AstraDrop.',
@@ -106,10 +118,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Les notifications sont désactivées. Activez-les dans Réglages → Notifications → AstraDrop, puis réessayez.',
       "Couldn't set up notifications. Try again.": 'Impossible de configurer les notifications. Réessayez.',
       'Paired phones': 'Téléphones associés',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Impossible de joindre %s. AstraDrop doit y être en partage, et les deux doivent être sur le même Wi-Fi ou cet ordinateur sur son partage de connexion.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Ensuite, %s pourra envoyer des fichiers à cet ordinateur sans contact. Vous recevez une notification et cliquez dessus pour ouvrir les fichiers.',
+      'Add a desktop shortcut': 'Ajouter un raccourci sur le bureau',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Installez AstraDrop comme application pour envoyer des fichiers au téléphone en un clic.',
+      'Install': 'Installer',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Les notifications sont bloquées. Autorisez-les pour ce site dans le navigateur, puis réessayez.',
       'Cancel': 'Annuler',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s ne pourra plus vous envoyer de fichiers sans contact tant que vous ne l\'aurez pas reconfiguré.',
       'To send files from here, set it up again from its page once.': 'Pour envoyer des fichiers d\'ici, configurez-le à nouveau une fois depuis sa page.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quand l\'un d\'eux vous envoie des fichiers, une notification apparaît. Les deux téléphones ont besoin d\'internet et du même Wi-Fi ou du partage de connexion du téléphone.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quand l\'un d\'eux vous envoie des fichiers, une notification apparaît. Les deux ont besoin d\'internet et du même Wi-Fi ou du partage de connexion du téléphone.',
       'Remove': 'Retirer',
       'Paste setup code': 'Coller le code',
       "That isn't an AstraDrop setup code.": 'Ce n\'est pas un code de configuration AstraDrop.',
@@ -142,10 +160,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Le notifiche sono disattivate. Attivale in Impostazioni → Notifiche → AstraDrop e riprova.',
       "Couldn't set up notifications. Try again.": 'Impossibile configurare le notifiche. Riprova.',
       'Paired phones': 'Telefoni associati',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Impossibile raggiungere %s. AstraDrop deve condividere su di esso, e servono la stessa Wi-Fi o questo computer sul suo hotspot.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Dopo, %s potrà inviare file a questo computer senza avvicinare i telefoni. Ricevi una notifica e ci fai clic per aprire i file.',
+      'Add a desktop shortcut': 'Aggiungi un collegamento sul desktop',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Installa AstraDrop come app per inviare file al telefono con un clic.',
+      'Install': 'Installa',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Le notifiche sono bloccate. Consentile per questo sito nel browser e riprova.',
       'Cancel': 'Annulla',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s non potrà più inviarti file senza avvicinare i telefoni finché non lo configuri di nuovo.',
       'To send files from here, set it up again from its page once.': 'Per inviare file da qui, configuralo di nuovo una volta dalla sua pagina.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando uno di loro ti invia file, compare una notifica. Entrambi i telefoni devono avere internet e la stessa Wi-Fi o l\'hotspot del telefono.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando uno di loro ti invia file, compare una notifica. Entrambi hanno bisogno di internet e della stessa Wi-Fi o dell\'hotspot del telefono.',
       'Remove': 'Rimuovi',
       'Paste setup code': 'Incolla codice',
       "That isn't an AstraDrop setup code.": 'Questo non è un codice di configurazione di AstraDrop.',
@@ -178,10 +202,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Powiadomienia są wyłączone. Włącz je w Ustawienia → Powiadomienia → AstraDrop i spróbuj ponownie.',
       "Couldn't set up notifications. Try again.": 'Nie udało się skonfigurować powiadomień. Spróbuj ponownie.',
       'Paired phones': 'Sparowane telefony',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Nie można połączyć się z %s. AstraDrop musi na nim udostępniać, a oba urządzenia potrzebują tej samej sieci Wi-Fi lub tego komputera w jego hotspocie.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Potem %s będzie mógł wysyłać pliki na ten komputer bez zbliżania. Dostaniesz powiadomienie i klikniesz je, aby otworzyć pliki.',
+      'Add a desktop shortcut': 'Dodaj skrót na pulpicie',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Zainstaluj AstraDrop jako aplikację, aby wysyłać pliki na telefon jednym kliknięciem.',
+      'Install': 'Zainstaluj',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Powiadomienia są zablokowane. Zezwól na nie dla tej strony w przeglądarce i spróbuj ponownie.',
       'Cancel': 'Anuluj',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s nie będzie mógł wysyłać ci plików bez zbliżania, dopóki nie skonfigurujesz go ponownie.',
       'To send files from here, set it up again from its page once.': 'Aby wysyłać stąd pliki, skonfiguruj go raz ponownie z jego strony.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Gdy któryś z nich wyśle Ci pliki, pojawi się powiadomienie. Oba telefony potrzebują internetu oraz tej samej sieci Wi-Fi lub hotspotu telefonu.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Gdy któryś z nich wyśle ci pliki, pojawi się powiadomienie. Oba potrzebują internetu oraz tej samej sieci Wi-Fi lub hotspotu telefonu.',
       'Remove': 'Usuń',
       'Paste setup code': 'Wklej kod',
       "That isn't an AstraDrop setup code.": 'To nie jest kod konfiguracji AstraDrop.',
@@ -214,10 +244,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'As notificações estão desativadas. Ative em Ajustes → Notificações → AstraDrop e tente de novo.',
       "Couldn't set up notifications. Try again.": 'Não foi possível configurar as notificações. Tente de novo.',
       'Paired phones': 'Celulares pareados',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Não foi possível alcançar %s. O AstraDrop precisa estar compartilhando nele, e os dois precisam da mesma Wi-Fi ou deste computador no hotspot dele.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Depois, %s poderá enviar arquivos para este computador sem encostar. Você recebe uma notificação e clica nela para abrir os arquivos.',
+      'Add a desktop shortcut': 'Adicionar um atalho na área de trabalho',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Instale o AstraDrop como app para enviar arquivos ao celular com um clique.',
+      'Install': 'Instalar',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'As notificações estão bloqueadas. Permita-as para este site no navegador e tente de novo.',
       'Cancel': 'Cancelar',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s não vai poder enviar arquivos para você sem encostar até você configurar de novo.',
       'To send files from here, set it up again from its page once.': 'Para enviar arquivos daqui, configure-o de novo uma vez pela página dele.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando um deles enviar arquivos, aparece uma notificação. Os dois celulares precisam de internet e da mesma Wi-Fi ou do hotspot do celular.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Quando um deles enviar arquivos, aparece uma notificação. Os dois precisam de internet e da mesma Wi-Fi ou do hotspot do celular.',
       'Remove': 'Remover',
       'Paste setup code': 'Colar código',
       "That isn't an AstraDrop setup code.": 'Isso não é um código de configuração do AstraDrop.',
@@ -250,10 +286,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Уведомления выключены. Включите их в Настройки → Уведомления → AstraDrop и попробуйте снова.',
       "Couldn't set up notifications. Try again.": 'Не удалось настроить уведомления. Попробуйте ещё раз.',
       'Paired phones': 'Подключённые телефоны',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Не удаётся связаться с %s. На нём должна идти раздача AstraDrop, а устройства должны быть в одной сети Wi-Fi или этот компьютер — в его точке доступа.',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'После настройки %s сможет отправлять файлы на этот компьютер без касания. Придёт уведомление — нажмите на него, чтобы открыть файлы.',
+      'Add a desktop shortcut': 'Добавить ярлык на рабочий стол',
+      'Install AstraDrop as an app to send files to the phone in one click.': 'Установите AstraDrop как приложение, чтобы отправлять файлы на телефон в один клик.',
+      'Install': 'Установить',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': 'Уведомления заблокированы. Разрешите их для этого сайта в браузере и попробуйте снова.',
       'Cancel': 'Отмена',
       '%s won\'t be able to send you files without a tap until you set it up again.': '%s не сможет отправлять вам файлы без касания, пока вы не настроите его заново.',
       'To send files from here, set it up again from its page once.': 'Чтобы отправлять файлы отсюда, один раз настройте его заново с его страницы.',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Когда один из них отправит вам файлы, появится уведомление. Обоим телефонам нужен интернет и одна сеть Wi-Fi или точка доступа телефона.',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': 'Когда один из них отправит вам файлы, появится уведомление. Обоим нужен интернет и одна сеть Wi-Fi или точка доступа телефона.',
       'Remove': 'Удалить',
       'Paste setup code': 'Вставить код',
       "That isn't an AstraDrop setup code.": 'Это не код настройки AstraDrop.',
@@ -286,10 +328,16 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': '通知已关闭。请在“设置”→“通知”→“AstraDrop”中打开，然后重试。',
       "Couldn't set up notifications. Try again.": '无法设置通知，请重试。',
       'Paired phones': '已配对的手机',
+      'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': '无法连接 %s。它上面的 AstraDrop 需要正在共享，并且两者需要连接同一 Wi-Fi，或让这台电脑连接它的热点。',
+      'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': '设置完成后，%s 可以免碰一碰向这台电脑发送文件。你会收到通知，点击即可打开文件。',
+      'Add a desktop shortcut': '添加桌面快捷方式',
+      'Install AstraDrop as an app to send files to the phone in one click.': '将 AstraDrop 安装为应用，一键向手机发送文件。',
+      'Install': '安装',
+      'Notifications are blocked. Allow them for this site in the browser, then try again.': '通知已被阻止。请在浏览器中允许此网站的通知，然后重试。',
       'Cancel': '取消',
       '%s won\'t be able to send you files without a tap until you set it up again.': '在你重新设置之前，%s 将无法免碰一碰给你发送文件。',
       'To send files from here, set it up again from its page once.': '要从这里发送文件，请从它的页面重新设置一次。',
-      'When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.': '当其中一台向你发送文件时，会出现通知。两台手机都需要联网，并连接同一 Wi-Fi 或该手机的热点。',
+      'When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.': '当其中一台向你发送文件时，会出现通知。两者都需要联网，并连接同一 Wi-Fi 或该手机的热点。',
       'Remove': '移除',
       'Paste setup code': '粘贴设置代码',
       "That isn't an AstraDrop setup code.": '这不是 AstraDrop 设置代码。',
@@ -319,6 +367,20 @@
   var ios = /iPhone OS (\d+)_(\d+)/.exec(navigator.userAgent);
   var iosMajor = ios ? +ios[1] : 0;
   var iosOk = ios && (iosMajor > 16 || (iosMajor === 16 && +ios[2] >= 4));
+  // a computer's browser (Chrome, Edge, Firefox, Safari on a Mac): pairs right in the tab, no Home Screen
+  var desk = !ios && !/Android|iPad/.test(navigator.userAgent) && 'serviceWorker' in navigator && 'PushManager' in window;
+  /** The can't-reach message for this kind of device. */
+  function cant(n) {
+    return desk ? t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.", n)
+      : t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", n);
+  }
+  // on a computer the browser can't be asked whether a local address answers without a "local network" prompt
+  // (Chrome), so it just goes there; the phone's helper or page answers if it can
+  function reachable(base, ms) { return desk ? Promise.resolve(true) : reach(base, ms); }
+  /** "Add a desktop shortcut": Chrome and Edge offer to install the app. */
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; render(); });
+  window.addEventListener('appinstalled', function () { installEvt = null; render(); });
   var COOKIE = 'adp';
   var SHARE = '<svg class="share" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V1.5M4.5 5 8 1.5 11.5 5M5 7.5H3v9h10v-9h-2"/></svg>';
 
@@ -408,28 +470,28 @@
     if (go) {
       // in Safari itself (iOS 17+ opens x-safari-… there), not in the Home Screen app's own
       // browser sheet, whose ✕ sits right above the page's and closes everything
-      var target = safari(go), from = phoneOf(goA);
+      var go0 = go, target = safari(go), from = phoneOf(goA);
       app.innerHTML = '<div class="card"><h2>' + esc(t('Opening the files…')) + '</h2>' +
         '<p class="sub" id="gosub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
         '<a class="btn" href="' + esc(target) + '">' + esc(t('Open files')) + '</a></div>';
       var base = /^https:/.test(go) ? new URL(go).origin : null;
       go = null;
-      if (!base) { setTimeout(function () { location.href = target; }, 60); return; }
+      if (!base || desk) { setTimeout(function () { location.replace(go0); }, 60); return; }
       // not on the same network yet: say so, and open the moment the phone answers
       (function tryOpen(first) {
         reach(base, first ? 2500 : 2000).then(function (ok) {
           if (ok) { location.href = target; return; }
           var el = document.getElementById('gosub');
           if (!el) return;
-          el.textContent = t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", from ? from.n : 'Android');
+          el.textContent = cant(from ? from.n : 'Android');
           setTimeout(function () { if (document.visibilityState === 'visible') tryOpen(false); else document.addEventListener('visibilitychange', function v() { document.removeEventListener('visibilitychange', v); tryOpen(false); }); }, 1500);
         });
       })(true);
       return;
     }
     var h = '';
-    if (!standalone) h += safariView(); else h += appView();
-    if (note && done) h = '<div class="card"><h2>✓ ' + esc(note) + '</h2><p class="sub">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>' + h;
+    if (!standalone && !desk) h += safariView(); else h += appView();
+    if (note && done) h = '<div class="card"><h2>✓ ' + esc(note) + '</h2><p class="sub">' + esc(t('When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>' + h;
     else if (note) h += '<p class="msg">' + esc(note) + '</p>';
     app.innerHTML = h;
     bind();
@@ -462,7 +524,8 @@
     }
     if (pending) {
       h += '<div class="card"><h2>' + esc(t('Pair with %s', pending.n || 'Android')) + '</h2>' +
-        '<p class="sub">' + esc(t('Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.', pending.n || 'Android')) + '</p>' +
+        '<p class="sub">' + esc(desk ? t('Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.', pending.n || 'Android')
+          : t('Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.', pending.n || 'Android')) + '</p>' +
         '<button class="btn" id="allow">' + esc(t('Allow notifications')) + '</button></div>';
     }
     var list = phones();
@@ -489,7 +552,11 @@
         if (acts) h += '<div class="acts">' + acts + '</div>';
         h += '</div>';
       });
-      h += '<p class="sub foot">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p>';
+      h += '<p class="sub foot">' + esc(t('When one of them sends you files, a notification appears. Both need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p>';
+    }
+    if (desk && !standalone && installEvt && list.length && !pending) {
+      h += '<div class="card"><h2>' + esc(t('Add a desktop shortcut')) + '</h2><p class="sub">' + esc(t('Install AstraDrop as an app to send files to the phone in one click.')) + '</p>' +
+        '<button class="btn soft" id="install">' + esc(t('Install')) + '</button></div>';
     }
     var paste = iosMajor > 0 && iosMajor < 17;
     if (!pending && (paste || !list.length)) {
@@ -503,6 +570,11 @@
     var c = document.getElementById('copy');
     if (c) c.onclick = function () {
       navigator.clipboard.writeText(pending.raw).then(function () { c.textContent = t('Copied'); });
+    };
+    var ins = document.getElementById('install');
+    if (ins) ins.onclick = function () {
+      var e = installEvt; if (!e) return;
+      e.prompt(); (e.userChoice || Promise.resolve()).then(function () { installEvt = null; render(); });
     };
     var a = document.getElementById('allow');
     if (a) a.onclick = function () { pair(a); };
@@ -561,7 +633,7 @@
         '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth);
     }).catch(function (e) {
       note = e && e.message === 'denied'
-        ? t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.')
+        ? (desk ? t("Notifications are blocked. Allow them for this site in the browser, then try again.") : t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.'))
         : t("Couldn't set up notifications. Try again.");
       render();
     });
@@ -589,7 +661,7 @@
       });
     }).then(function (sub) {
       var j = sub.toJSON();
-      return reach(p.b).then(function (ok) {
+      return reachable(p.b).then(function (ok) {
         if (!ok) throw new Error('far');
         localStorage.setItem('last', p.a);
         localStorage.setItem('lastep', j.endpoint);
@@ -598,9 +670,9 @@
       });
     }).catch(function (e) {
       note = e && e.message === 'denied'
-        ? t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.')
+        ? (desk ? t("Notifications are blocked. Allow them for this site in the browser, then try again.") : t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.'))
         : e && e.message === 'far'
-          ? t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", p.n || 'Android')
+          ? cant(p.n || 'Android')
           : t("Couldn't set up notifications. Try again.");
       render();
     });
@@ -609,9 +681,12 @@
   /** Opens the phone's page in Safari to send it files, when it can be reached. */
   function sendTo(p) {
     if (!p) return;
+    var url = p.b + '/ps?i=' + encodeURIComponent(p.i) + '&s=' + encodeURIComponent(p.s);
+    // a computer: its own browser tab, so this page (or the installed app) stays as it is
+    if (desk) { if (!window.open(url, '_blank')) location.href = url; return; }
     reach(p.b).then(function (ok) {
-      if (ok) { location.href = safari(p.b + '/ps?i=' + encodeURIComponent(p.i) + '&s=' + encodeURIComponent(p.s)); return; }
-      note = t("Can't reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this iPhone on its hotspot.", p.n || 'Android');
+      if (ok) { location.href = safari(url); return; }
+      note = cant(p.n || 'Android');
       render();
     });
   }
@@ -621,7 +696,7 @@
   /** The phone whose Remove was tapped: its card asks before anything goes. */
   var confirmRm = null;
   function checkSubs() {
-    if (!standalone || !navigator.serviceWorker) return;
+    if ((!standalone && !desk) || !navigator.serviceWorker) return;
     phones().forEach(function (p) {
       navigator.serviceWorker.getRegistration(scopeFor(p.a)).then(function (reg) {
         return reg ? reg.pushManager.getSubscription() : null;
