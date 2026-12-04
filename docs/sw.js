@@ -18,7 +18,9 @@ self.addEventListener('push', function (e) {
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var u = (e.notification.data && e.notification.data.u) || '';
-  // only a phone on the local network, never anywhere else
-  if (!/^https?:\/\/(10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+(:\d+)?\//.test(u)) u = new URL('./', self.location).href;
-  e.waitUntil(self.clients.openWindow(u));
+  // iOS only opens this app's own pages from a notification (a phone's local address was refused,
+  // which left the user on the setup page with no files), so open ours and let it go on from there
+  var home = new URL('../../', self.registration.scope);
+  if (/^https?:\/\/(10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+(:\d+)?\//.test(u)) home.search = 'go=' + encodeURIComponent(u);
+  e.waitUntil(self.clients.openWindow(home.href));
 });
