@@ -619,15 +619,6 @@
     });
   }
 
-  /** True only when this computer surely has a battery: running on it, or charging below full. */
-  function onBattery() {
-    if (!desk || !navigator.getBattery) return Promise.resolve(false);
-    return Promise.race([
-      navigator.getBattery().then(function (b) { return !b.charging || b.level < 1; }, function () { return false; }),
-      new Promise(function (ok) { setTimeout(function () { ok(false); }, 800); })
-    ]);
-  }
-
   function scopeFor(id) { return './d/' + encodeURIComponent(id) + '/'; }
 
   function pair(btn) {
@@ -646,9 +637,7 @@
         return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(target.k) });
       });
     }).then(function (sub) {
-      return onBattery().then(function (m) { return { sub: sub, m: m }; });
-    }).then(function (r) {
-      var sub = r.sub, j = sub.toJSON();
+      var j = sub.toJSON();
       var list = phones().filter(function (p) { return p.a !== target.a; });
       var prev = phoneOf(target.a) || {};
       list.unshift({ a: target.a, n: target.n || 'Android', at: Date.now(), k: target.k, i: prev.i, s: prev.s, b: prev.b });
@@ -658,7 +647,7 @@
       localStorage.setItem('last', target.a);
       localStorage.setItem('lastep', j.endpoint);
       location.href = target.u + '?c=' + encodeURIComponent(target.c) + '&e=' + encodeURIComponent(j.endpoint) +
-        '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth) + (desk ? '&d=1' + (r.m ? '&m=1' : '') : '');
+        '&p=' + encodeURIComponent(j.keys.p256dh) + '&a=' + encodeURIComponent(j.keys.auth) + (desk ? '&d=1' : '');
     }).catch(function (e) {
       if (e && e.message === 'later') { askLater(function () { var b = document.getElementById('allow'); if (b && pending) pair(b); }); return; }
       note = e && e.message === 'denied'
