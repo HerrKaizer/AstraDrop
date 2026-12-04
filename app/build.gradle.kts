@@ -29,12 +29,12 @@ android {
 
     defaultConfig {
         applicationId = "dev.astradrop"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 35
         // Conscrypt's native TLS library (SolEngine pairing): phone CPUs only.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionCode = 56
-        versionName = "2.9.2"
+        versionCode = 161
+        versionName = "3.1.1"
     }
 
     signingConfigs {
@@ -88,4 +88,5 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -18,13 +18,13 @@ import dev.astradrop.engine.Engine
 import dev.astradrop.engine.PairingService
 
 /**
- * Auto mode's one-time setup, one step per screen. Each step ticks itself off as soon as Android
+ * Autopilot's one-time setup, one step per screen. Each step ticks itself off as soon as Android
  * reports it done (checked whenever the user comes back, and every second while on screen), so
  * the user never has to say "I did it". Pairing shows what's happening live.
  */
 class SetupActivity : Activity() {
 
-    private enum class Step { INTRO, DEV, DEBUG, NOTIFY, PAIR, DONE }
+    private enum class Step { INTRO, DEV, DEBUG, NOTIFY, PAIR, AUTOSTART, DONE }
 
     private val prefs get() = getSharedPreferences("astradrop", MODE_PRIVATE)
 
@@ -59,6 +59,7 @@ class SetupActivity : Activity() {
     private val interp = PathInterpolator(0.2f, 0f, 0f, 1f)
     private lateinit var host: FrameLayout
     private lateinit var counter: TextView
+    private lateinit var closeBtn: View
     private var shown: Step? = null
     private var started = false
     private var status: TextView? = null
@@ -74,6 +75,7 @@ class SetupActivity : Activity() {
         I18n.refresh(this)
         setTheme(if (Look.isDark(this)) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
+        Look.lockPhonePortrait(this)
         ui = Ui(this)
         ui.styleBars(this)
         started = savedInstanceState?.getBoolean("started") ?: Engine.devOptionsOn(this)
@@ -102,7 +104,9 @@ class SetupActivity : Activity() {
     }
 
     private fun step(): Step = when {
-        Engine.isPaired(this) && Engine.devOptionsOn(this) -> Step.DONE
+        // skins that block starting after a restart: one more page, shown once (no API tells if it's allowed)
+        Engine.isPaired(this) && Engine.devOptionsOn(this) ->
+            if (Skin.needsAutostart() && !prefs.getBoolean("autostart_seen", false)) Step.AUTOSTART else Step.DONE
         !started -> Step.INTRO
         !Engine.devOptionsOn(this) -> Step.DEV
         !Engine.wirelessDebuggingOn(this) -> Step.DEBUG
@@ -115,7 +119,7 @@ class SetupActivity : Activity() {
         if (s != shown) {
             val dir = if (shown == null || s.ordinal >= shown!!.ordinal) 1 else -1
             show(s, dir, animate = shown != null)
-            if (s == Step.DONE) { if (!AutoNfc.enabled(this)) AutoNfc.setEnabled(this, true) else AutoNfc.ensureEngine(this) }
+            if (s == Step.DONE || s == Step.AUTOSTART) { if (!AutoNfc.enabled(this)) AutoNfc.setEnabled(this, true) else AutoNfc.ensureEngine(this) }
         }
         renderStatus(s)
     }
@@ -127,15 +131,16 @@ class SetupActivity : Activity() {
         val root = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
         root.addView(GlassBackdrop(this), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ui.label("✕", 15f, p.fg, 640).apply {
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = 36.dp }
+        closeBtn = ui.label("✕", 15f, p.fg, 640).apply {
             contentDescription = I18n.t("Close")
             gravity = Gravity.CENTER
             background = ui.outline(18.dp, level = 0)
             foreground = ui.ripple(18.dp)
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(36.dp, 36.dp).apply { rightMargin = 12.dp })
-        top.addView(ui.label("Auto mode setup", 19f, p.fg, 680).apply { letterSpacing = -0.01f; maxLines = 2 },
+        }
+        top.addView(closeBtn, LinearLayout.LayoutParams(36.dp, 36.dp).apply { rightMargin = 12.dp })
+        top.addView(ui.label("Autopilot setup", 19f, p.fg, 680).apply { letterSpacing = -0.01f; maxLines = 2 },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = 8.dp })
         counter = ui.label("", 11.5f, p.sub, 560).apply {
             setPadding(10.dp, 4.dp, 10.dp, 4.dp)
@@ -148,7 +153,8 @@ class SetupActivity : Activity() {
         root.addView(col, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.setOnApplyWindowInsetsListener { _, insets ->
             val sys = insets.getInsets(WindowInsets.Type.systemBars())
-            col.setPadding(18.dp, sys.top + 12.dp, 18.dp, sys.bottom + 18.dp)
+            val side = 18.dp + Look.sideExtra(this, 560)
+            col.setPadding(side, sys.top + 12.dp, side, sys.bottom + 18.dp)
             insets
         }
         return root
@@ -161,44 +167,42 @@ class SetupActivity : Activity() {
         val extraHint: String? = null,
     )
 
-    private fun oemDebugHint(): String? {
-        val m = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND).lowercase()
-        return when {
-            "xiaomi" in m || "redmi" in m || "poco" in m ->
-                "Tip for Xiaomi/HyperOS: also turn on **USB debugging (Security settings)** in Developer options."
-            "oppo" in m || "oneplus" in m || "realme" in m ->
-                "Tip for Oppo/OnePlus/Realme: also turn on **Disable permission monitoring** in Developer options."
-            else -> null
-        }
-    }
+
+    private fun autostartSeen() = prefs.edit().putBoolean("autostart_seen", true).apply()
 
     private fun content(s: Step): Content = when (s) {
         Step.INTRO -> Content("Less tapping,", "every time.",
-            "Auto mode switches NFC on when you open AstraDrop and off when you close it, and turns on your hotspot with one tap.\n\nAndroid only lets apps do that through Wireless debugging, a developer feature built into the phone. You set it up once (about two minutes). Nothing leaves your phone.",
+            "Autopilot switches **NFC** on when you open AstraDrop and off when you close it, turns on your **hotspot** with one tap, and allows the **permissions** AstraDrop needs without asking you.\n\nAndroid only lets apps do that through SolEngine, a small helper that runs over Wireless debugging, a developer feature built into the phone. You set it up once (about two minutes). Nothing leaves your phone.",
             TourDemo.Kind.AUTO, "Start", { started = true; refresh() }, "Not now", { finish() })
         Step.DEV -> Content("Step 1:", "turn on Developer options.",
-            "Open About phone and tap **Build number** seven times, until it says you're a developer. On some phones it's under Software information or Version. Then come back here.",
+            Skin.buildNumberText(),
             TourDemo.Kind.DEV, "Open About phone", { Nav.aboutPhone(this) })
         Step.DEBUG -> Content("Step 2:", "turn on Wireless debugging.",
             "In Developer options, switch on **Wireless debugging** and tap **Allow** for this Wi-Fi. Then come back here.",
             TourDemo.Kind.WIRELESS, "Open Wireless debugging", { Nav.wirelessDebugging(this) },
             "Open Wi-Fi settings", { Nav.wifi(this) },
-            extraHint = oemDebugHint())
+            extraHint = Skin.debugHint())
         Step.NOTIFY -> Content("Step 3:", "allow notifications.",
             "The pairing code goes into a **notification** from AstraDrop, so it needs to be allowed to show one. Tap **Allow notifications**, then **Allow**.",
             TourDemo.Kind.PAIR, "Allow notifications", { askNotifications() })
         Step.PAIR -> Content("Step 4:", "pair AstraDrop.",
             "Tap **Start pairing**, then **Pair device with pairing code** on the page that opens. Then **pull down the notification shade**, tap **Enter code** on AstraDrop's notification and type the six digits you see. You don't need to come back.",
             TourDemo.Kind.PAIR, "Start pairing", { PairingService.start(this); Nav.wirelessDebugging(this) })
-        Step.DONE -> Content("All set.", "Auto mode is on.",
-            "From now on NFC turns on when you open AstraDrop and off when you close it. Tap **Hotspot** on the main screen to turn on your hotspot.\n\nIf you switch Wireless debugging off, AstraDrop turns it back on by itself the next time (on Wi-Fi).",
+        Step.AUTOSTART -> Content("Last step:", "let it start by itself.",
+            I18n.t(Skin.autostartText()) + "\n\n" + I18n.t("Find AstraDrop in the list, switch it on, then come back here."),
+            null, "Open the setting", { autostartSeen(); Nav.autostart(this) }, "Skip", { autostartSeen(); refresh() })
+        Step.DONE -> Content("All set.", "Autopilot is on.",
+            "**Auto NFC:** on while AstraDrop is open, off when you close it.\n**Auto hotspot:** tap **Hotspot** on the main screen. It goes off when sharing stops.\n**Auto permissions:** allowed for you, and Wireless debugging comes back on by itself.\n\nEach part can be switched off in Settings → Autopilot.",
             TourDemo.Kind.AUTO, "Done", { finish() })
     }
 
     private fun show(s: Step, dir: Int, animate: Boolean) {
         shown = s
         val n = when (s) { Step.DEV -> 1; Step.DEBUG -> 2; Step.NOTIFY -> 3; Step.PAIR -> 4; else -> 0 }
-        counter.text = if (n > 0) I18n.t("Step %d of 4").format(n) else I18n.t(if (s == Step.DONE) "Done" else "One-time")
+        counter.text = if (n > 0) I18n.t("Step %d of 4").format(n) else I18n.t("One-time")
+        // the done screen has one way out: its Done button
+        counter.visibility = if (s == Step.DONE) View.GONE else View.VISIBLE
+        closeBtn.visibility = counter.visibility
         val c = content(s)
         val p = ui.p
         val v = LinearLayout(this).apply {
@@ -225,7 +229,7 @@ class SetupActivity : Activity() {
                 addView(row)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 12.dp })
             if (c.demo != null) addView(FrameLayout(context).apply {
-                minimumHeight = 165.dp
+                minimumHeight = 140.dp
                 background = ui.glass(24.dp, level = 0)
                 setPadding(7.dp, 7.dp, 7.dp, 7.dp)
                 addView(TourDemo(context, c.demo, p).apply {
@@ -289,6 +293,7 @@ class SetupActivity : Activity() {
                 PairingService.Phase.ERROR -> { color = p.warn; PairingService.error.ifEmpty { "Something went wrong. Tap Start pairing to try again." } }
                 else -> "Ready when you are."
             }
+            Step.AUTOSTART -> ""
             Step.DONE -> when {
                 AutoNfc.engineUp -> { color = p.ok; "Running" }
                 AutoNfc.lastStart == Engine.Start.NO_WIFI -> { color = p.warn; "Starts the next time this phone is on Wi-Fi." }

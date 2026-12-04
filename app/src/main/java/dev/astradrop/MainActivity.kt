@@ -14,6 +14,8 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import dev.astradrop.engine.Engine
 import dev.astradrop.engine.PairingService
+import dev.astradrop.quickshare.QsEngine
+import dev.astradrop.quickshare.QsFrames
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
@@ -92,13 +94,42 @@ class MainActivity : Activity() {
     private lateinit var recvHint: TextView
     private var pulseAnim: AnimatorSet? = null
     private lateinit var scrollView: ScrollView
-    /** Shown section (0 Share, 1 Settings), each one's scroll position, and a way to switch from code. */
+    /** Shown section (0 iPhone, 1 Android, 2 Settings), each one's scroll position, and a way to switch from code. */
     private var activeTab = 0
-    private val pageScrollY = IntArray(2)
     private var showTab: (Int) -> Unit = {}
+    private val qsEngine by lazy { QsEngine(this) { renderAndroidTab(); renderRecvGrid() } }
+    private var qsHeroTitle: TextView? = null
+    private var qsHeroSub: TextView? = null
+    private var qsIconBg: View? = null
+    private var qsIcon: ImageView? = null
+    private var qsIconTint: Int = 0
+    private var qsWifiTile: WayTile? = null
+    private var qsBtTile: WayTile? = null
+    private var qsPrimaryBtn: TextView? = null
+    private var qsActionsBox: LinearLayout? = null
+    private var qsToggleBtn: TextView? = null
+    private var qsWifiBusy = false
+    private var qsBtBusy = false
+    private var qsUserStopped = false
+    private var qsPermBtn: TextView? = null
+    private var qsTransferBox: LinearLayout? = null
+    private var qsPeersCardView: LinearLayout? = null
+    private var qsPeersScrim: View? = null
+    private var qsPeersBox: LinearLayout? = null
+    private var qsPeersHint: TextView? = null
+    private var qsOfferDialog: android.app.Dialog? = null
+    private var qsAcceptBtn: TextView? = null
+    private val qsAcceptTick = Runnable { updateQsAcceptPill() }
+    private var qsOfferId: Long = 0L
+    private var qsLastPeersKey: String = ""
+    private var qsLastTransferKey: String = ""
+    private var pendingQsPeer: QsEngine.QsPeer? = null
     private lateinit var autoBtn: TextView
     private lateinit var autoNote: TextView
     private lateinit var autoText: TextView
+    /** Autopilot's three parts: the whole row (dimmed while Autopilot is off) and its On/Off pill. */
+    private val autoParts = mutableListOf<Triple<String, View, TextView>>()
+    private var fastRow: Pair<View, TextView>? = null
     private lateinit var netHint: TextView
     private lateinit var stopBtn: TextView
     private lateinit var transferBox: LinearLayout
@@ -137,6 +168,9 @@ class MainActivity : Activity() {
     private var leavingInternally = false
     private lateinit var devBox: LinearLayout
     private var devKey = ""
+    /** Paired iPhones (send without a tap), under the Tap/Scan tiles. */
+    private lateinit var pushBox: LinearLayout
+    private var pushKey: String? = null
     private var historyAllBtn: TextView? = null
     private var historyClearBtn: TextView? = null
     /** Devices already asked about in a dialog here (so each is asked once). */
@@ -147,13 +181,48 @@ class MainActivity : Activity() {
     private lateinit var tapRipple: TapRipple
     private var iconTint = 0
     private var iconKick: AnimatorSet? = null
-    private val tapListener: () -> Unit = { triggerTapEffect() }
+    private val tapListener: () -> Unit = { triggerTapEffect(); watchTapConnects() }
 
-    /** NFC switched on or off anywhere (quick settings, Automatic NFC): update the hero right away. */
-    private val nfcReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = render()
+    // A tap with no page request after it: the other device read the link but can't reach this
+    // phone, nearly always because it's on another network. Said once in a while, not on every tap.
+    private var tapWatch: Runnable? = null
+    private var lastNoConnectHint = 0L
+
+    private fun watchTapConnects() {
+        val tapAt = android.os.SystemClock.elapsedRealtime()
+        tapWatch?.let { main.removeCallbacks(it) }
+        tapWatch = Runnable {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (isFinishing || isDestroyed || !ShareState.uiVisible || ShareState.lastHitMs >= tapAt) return@Runnable
+            if (now - lastNoConnectHint < 120_000L) return@Runnable
+            lastNoConnectHint = now
+            val onWifi = addrs.any { it.kind == "Wi-Fi" } && ShareState.host == addrs.firstOrNull { it.kind == "Wi-Fi" }?.ip
+            val how = when {
+                onWifi && wifiName != null -> t("Connect it to the Wi-Fi “%s”, or use this phone's hotspot.").format(wifiName)
+                onWifi -> t("Connect it to the same Wi-Fi as this phone, or use this phone's hotspot.")
+                else -> t("Let it join this phone's hotspot: tap Hotspot for a code it can scan.")
+            }
+            ui.dialog(t("Not connected yet?"),
+                t("The other device read the link but hasn't opened the page. If it says it can't connect, it isn't on the same network as this phone.") + "\n\n" + how,
+                positive = "Hotspot", negative = "OK", onPositive = { onHotspotTile() })
+        }.also { main.postDelayed(it, 15_000L) }
     }
-    private val autoListener: () -> Unit = { render(); renderAuto() }
+
+    /** NFC, Wi-Fi or Bluetooth switched anywhere: update status tiles and hero right away. */
+    private val nfcReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION,
+                android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    refreshNetworks()
+                    qsEngine.refreshWifiState()
+                    syncQuickShareRunning()
+                }
+            }
+            render()
+        }
+    }
+    private val autoListener: () -> Unit = { syncQuickShareRunning(); render(); renderAuto() }
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     // networks come and go (hotspot on, Wi-Fi joined): look again every few seconds while on screen
     private val netTick = object : Runnable {
@@ -168,6 +237,7 @@ class MainActivity : Activity() {
             }.start()
             val curKey = "${Visits.connected()}:${Devices.connected().joinToString { it.id }}:${Devices.pending().size}:${Visits.transfers().size}"
             if (curKey != devNetKey) render()
+            syncQuickShareRunning()
             main.postDelayed(this, 3000)
         }
     }
@@ -182,21 +252,27 @@ class MainActivity : Activity() {
         ThumbStore.clear()
         Previews.clear()
         thumbs.clear()
-        Thread { cacheDir.listFiles()?.forEach { it.deleteRecursively() } }.start()
+        Thread { cacheDir.listFiles()?.forEach { if (it.name != "uploads" || !ShareState.running) it.deleteRecursively() } }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         I18n.refresh(this)
         setTheme(if (Look.isDark(this)) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
+        Look.lockPhonePortrait(this)
         if (savedInstanceState != null) {
             userStopped = savedInstanceState.getBoolean("userStopped", false)
+            qsUserStopped = savedInstanceState.getBoolean("qsUserStopped", false)
             savedInstanceState.getStringArrayList("asked")?.let { asked.addAll(it) }
+        } else {
+            // a fresh open: sharing starts right away; Quick Share stays off until the person starts it
+            userStopped = false
+            qsUserStopped = true
         }
         ui = Ui(this)
         Compressor.allowPng = PngCompressPref.on(this)
         // a fresh start shares nothing yet, so anything cached is left over from last time
-        if (ShareState.items.isEmpty()) Thread { cacheDir.listFiles()?.forEach { it.deleteRecursively() } }.start()
+        if (ShareState.items.isEmpty()) Thread { cacheDir.listFiles()?.forEach { if (it.name != "uploads" || !ShareState.running) it.deleteRecursively() } }.start()
         p = ui.p
         thumbs = Thumbs(this)
         nfc = NfcAdapter.getDefaultAdapter(this)
@@ -213,11 +289,14 @@ class MainActivity : Activity() {
         }
         AutoNfc.addListener(autoListener)
         PairingService.addListener(autoListener)
+        // share-sheet targets (labels follow the app language, so refresh them each start)
+        Thread({ DirectShare.publish(this) }, "direct-share").start()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("userStopped", userStopped)
+        outState.putBoolean("qsUserStopped", qsUserStopped)
         outState.putStringArrayList("asked", ArrayList(asked))
     }
 
@@ -231,6 +310,9 @@ class MainActivity : Activity() {
         }
         iconKick?.cancel()
         tapRipple.release(rootFrame)
+        qsOfferDialog?.dismiss()
+        qsOfferDialog = null
+        qsEngine.stop()
         AutoNfc.removeListener(autoListener)
         PairingService.removeListener(autoListener)
         super.onDestroy()
@@ -246,17 +328,30 @@ class MainActivity : Activity() {
         super.onResume()
         leavingInternally = false
         ShareState.uiVisible = true
+        KnockService.sync(this)
         ShareState.addListener(listener)
         ShareState.addTapListener(tapListener)
         refreshNetworks()
-        if (!userStopped) startServer()
-        setPreferredTag(true)
-        registerReceiver(nfcReceiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), RECEIVER_EXPORTED)
+        syncIphoneTabServices()
+        val stateFilter = IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED).apply {
+            addAction(android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+        }
+        registerReceiver(nfcReceiver, stateFilter, RECEIVER_EXPORTED)
         render()
         renderAuto()
+        syncQuickShareRunning()
+        renderAndroidTab()
+        syncKeepScreenOn()
         AutoNfc.ensureEngine(this)
-        if (!userStopped && ShareState.running && AutoNfc.enabled(this)) AutoNfc.set(this, true)
         askNotifications()
+        // the update notification was tapped, else the twice-daily check (returns at once until due)
+        if (intent?.getBooleanExtra(Updates.EXTRA_SHOW, false) == true) {
+            intent.removeExtra(Updates.EXTRA_SHOW)
+            val now = intent.getBooleanExtra(Updates.EXTRA_INSTALL, false)
+            intent.removeExtra(Updates.EXTRA_INSTALL)
+            Updates.available(this)?.let { if (now && it.apkUrl != null) downloadUpdate(it) else showUpdate(it) }
+        } else { maybeWhatsNew(); checkUpdates(manual = false) }
         Visits.touch()
         main.postDelayed(netTick, 3000)
         if (Compressor.batchBusy) main.post(compressTick)
@@ -280,8 +375,23 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && !leavingInternally && AutoNfc.enabled(this)) {
-            AutoNfc.nfcOffOnExit(this)
+        if (!isChangingConfigurations && !leavingInternally) {
+            if (!qsEngine.hasActiveTransfer()) {
+                qsOfferDialog?.dismiss()
+                qsOfferDialog = null
+                qsOfferId = 0L
+            }
+            qsEngine.stopDiscoveryKeepTransfer()
+            if (AutoNfc.enabled(this)) AutoNfc.nfcOffOnExit(this)
+            AutoNfc.btOffOnExit(this) { qsEngine.hasActiveTransfer() }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_QS_PERMS) {
+            syncQuickShareRunning()
+            renderAndroidTab()
         }
     }
 
@@ -317,7 +427,24 @@ class MainActivity : Activity() {
     private fun handleShareIntent(intent: Intent?) {
         intent ?: return
         when (intent.action) {
-            ACTION_QUICK -> { intent.action = Intent.ACTION_MAIN; quickStart(); return }
+            // reopened from recents after Android killed AstraDrop: the old intent comes back, not a new tap
+            ACTION_QUICK, ACTION_WAKE -> {
+                val replay = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+                val wake = intent.action == ACTION_WAKE
+                intent.action = Intent.ACTION_MAIN
+                if (replay) return
+                // a paired device asked: it's already on this network, so no hotspot (or its code)
+                if (wake) { showTab(0); userStopped = false; startServer() } else quickStart()
+                return
+            }
+        }
+        // a Direct Share target picked in the share sheet, or the same shortcut from the launcher
+        val target = DirectShare.parse(intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) ?: intent.getStringExtra(DirectShare.EXTRA_TARGET))
+        intent.removeExtra(Intent.EXTRA_SHORTCUT_ID)
+        intent.removeExtra(DirectShare.EXTRA_TARGET)
+        if (target != null && intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) {
+            openDirectTarget(target)
+            return
         }
         val uris = mutableListOf<Uri>()
         when (intent.action) {
@@ -326,14 +453,160 @@ class MainActivity : Activity() {
             else -> return
         }
         intent.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { if (it !in uris) uris += it } }
+        if (target != null && target !is DirectShare.Target.Push) openDirectTarget(target)
         // text or a link shared from another app (no file with it)
+        var sharedText: String? = null
         if (uris.isEmpty() && intent.action == Intent.ACTION_SEND) {
-            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { addText(it) }
-            intent.action = Intent.ACTION_MAIN
+            sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            sharedText?.let { addText(it) }
+        } else {
+            addUris(uris, persist = false)
+        }
+        intent.action = Intent.ACTION_MAIN
+        // a paired iPhone: its page shows everything that is shared, so this goes out once added
+        if (target is DirectShare.Target.Push) openDirectTarget(target)
+        if (target is DirectShare.Target.Peer) {
+            // only what was just shared goes to that device, not older files still in the list
+            val st = sharedText?.trim()?.take(ShareState.MAX_TEXT)
+            directPending = DirectPending(target.name,
+                ShareState.items.filter { it.uri in uris || it.orig in uris }.map { it.id }.toSet(),
+                ShareState.texts.filter { it.text == st }.map { it.id }.toSet())
+            main.removeCallbacks(directTimeout)
+            main.postDelayed(directTimeout, 25_000)
+            tryDirectSend()
+        }
+    }
+
+    private class DirectPending(val name: String, val items: Set<String>, val texts: Set<String>)
+    private var directPending: DirectPending? = null
+    private val directTimeout = Runnable {
+        val d = directPending ?: return@Runnable
+        directPending = null
+        if (!isFinishing && !isDestroyed) toast(t("%s isn't nearby. Tap it when it shows up.").format(d.name))
+    }
+
+    /** Opens the tab for a Direct Share target and gets it going (sharing for the web, discovery for Quick Share). */
+    private fun openDirectTarget(target: DirectShare.Target) {
+        when (target) {
+            DirectShare.Target.Web -> {
+                DirectShare.usedWeb(this)
+                quickStart()
+            }
+            is DirectShare.Target.Push -> {
+                val peer = PushPeers.byId(this, target.id)
+                if (peer != null) sendPush(peer) else quickStart()
+            }
+            is DirectShare.Target.Peer -> {
+                showTab(1)
+                if (qsUserStopped) toggleQuickShare() else syncQuickShareRunning()
+            }
+        }
+    }
+
+    /**
+     * Wakes a paired iPhone: sharing starts if it isn't on, then the iPhone gets a notification
+     * that opens this phone's page with a fresh one-time link.
+     */
+    private fun sendPush(peer: PushPeers.Peer) {
+        if (peer.broken) {
+            ui.dialog(t("Reconnect %s").format(peer.name), t("iOS stopped this iPhone's notifications. Open AstraDrop's page on it once (tap the phones or scan the code) and tap Reconnect there, or tap Reconnect in AstraDrop on its Home Screen."),
+                positive = "OK")
             return
         }
-        addUris(uris, persist = false)
-        intent.action = Intent.ACTION_MAIN
+        if (ShareState.items.isEmpty() && ShareState.texts.isEmpty()) {
+            toast(t("Add files first, then tap %s.").format(peer.name))
+            return
+        }
+        DirectShare.usedPush(this, peer.id)
+        showTab(0)
+        if (!ShareState.running) { userStopped = false; startServer() }
+        toast(t("Sending to %s…").format(peer.name))
+        val app = applicationContext
+        val files = ShareState.items.size
+        Thread {
+            val until = android.os.SystemClock.elapsedRealtime() + 10_000
+            while (!ShareState.pushReady() && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(200)
+            val url = ShareState.pushUrl(peer)
+            // an iPhone says when it showed it (Apple takes notifications for an iPhone that removed or
+            // deleted the app, or is somewhere else); a computer's browser can't, but its push service refuses those
+            val nonce = if (peer.pc || url?.startsWith("https://") != true) "" else LinkCode.new().take(16)
+            val r = if (url == null) null else PushPeers.notify(app, peer, url, files, nonce)
+            val heard = r == WebPush.Result.OK && (nonce.isEmpty() || PushPeers.awaitAck(nonce, 9_000))
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                toast(when (r) {
+                    null -> t("Connect to a network")
+                    WebPush.Result.OK -> if (heard) t("%s got a notification").format(peer.name)
+                        else t("Sent to %s, but it didn't answer. It may be on another network, or no longer paired.").format(peer.name)
+                    WebPush.Result.GONE -> t("%s needs to reconnect. Tap its tile to see how.").format(peer.name)
+                    WebPush.Result.FAILED -> t("Couldn't reach %s. Both phones need internet.").format(peer.name)
+                })
+            }
+        }.start()
+    }
+
+    /** Paired iPhones as pills under Tap/Scan; rebuilt only when the list changes. */
+    private fun renderPushPeers() {
+        val peers = PushPeers.all(this)
+        val key = peers.joinToString { it.id + ":" + it.name + ":" + it.broken + ":" + it.kind + ":" + it.laptop }
+        if (key == pushKey) return
+        pushKey = key
+        pushBox.removeAllViews()
+        pushBox.visibility = if (peers.isEmpty()) View.GONE else View.VISIBLE
+        if (peers.isEmpty()) return
+        // one wide tile per paired iPhone, in the same glass as Tap and Scan above
+        for ((i, peer) in peers.withIndex()) {
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(14.dp, 12.dp, 14.dp, 12.dp)
+                background = ui.glass(18.dp, level = 1, stroke = p.btnStroke)
+                foreground = ripple(null, 18.dp)
+                contentDescription = t("Send to %s without a tap").format(peer.name)
+                addView(GlyphView(peerGlyph(peer)).apply { color = p.link }, LinearLayout.LayoutParams(26.dp, 26.dp))
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label(peer.name, 15.5f, p.fg, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    addView((if (peer.broken) label("Reconnect needed", 12.5f, p.warn) else label("Send without a tap", 12.5f, p.sub)).apply { setPadding(0, 1.dp, 0, 0) })
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = 12.dp })
+                setOnClickListener { sendPush(peer) }
+                setOnLongClickListener { pushPeerMenu(peer); true }
+            }
+            pushBox.addView(tile, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = 10.dp })
+        }
+    }
+
+    /** Long-press on a paired iPhone: rename it (only here, the iPhone keeps its own name) or forget it. */
+    private fun pushPeerMenu(peer: PushPeers.Peer) {
+        var menu: android.app.Dialog? = null
+        // a computer's browser can't always tell: the person picks laptop or not
+        val kindPill = if (!isComputer(peer)) null else smallPill(if (peer.laptop) "Show as computer" else "Show as laptop") {
+            PushPeers.setLaptop(this, peer.id, !peer.laptop)
+            menu?.dismiss()
+            render()
+        }
+        menu = ui.dialog(peer.name, t("Send without a tap"), content = kindPill, positive = "Rename", negative = "Forget",
+            onPositive = {
+                val box = field(peer.name).apply { setText(peer.name); selectAll() }
+                ui.dialog(t("Rename"), null, content = box, positive = "Save", negative = "Cancel",
+                    onPositive = { PushPeers.rename(this, peer.id, box.text.toString()); render() })
+            },
+            onNegative = {
+                ui.dialog(t("Forget %s?").format(peer.name), t("It stops getting notifications from this phone. To pair again, open the page on it and tap Set up."),
+                    positive = "Forget", negative = "Cancel", onPositive = { PushPeers.remove(this, peer.id); render() })
+            })
+    }
+
+    /** Sends a Direct Share pick once its device has been found (called whenever the Android tab updates). */
+    private fun tryDirectSend() {
+        val d = directPending ?: return
+        if (qsUserStopped || !qsEngine.active || qsEngine.hasActiveTransfer()) return
+        val peer = qsEngine.peers.firstOrNull { it.name.equals(d.name, ignoreCase = true) } ?: return
+        directPending = null
+        main.removeCallbacks(directTimeout)
+        val items = ShareState.items.filter { it.id in d.items }
+        val texts = ShareState.texts.filter { it.id in d.texts }
+        if (items.isNotEmpty() || texts.isNotEmpty()) qsEngine.sendTo(peer, items, texts)
     }
 
     @Suppress("DEPRECATION")
@@ -362,8 +635,15 @@ class MainActivity : Activity() {
         }
         if (added > 0) {
             ShareState.saveQueue(this)
-            userStopped = false
-            startServer()
+            if (activeTab == 0) {
+                userStopped = false
+                startServer()
+            }
+            val target = pendingQsPeer
+            if (target != null && activeTab == 1 && !qsUserStopped && qsEngine.active && !qsEngine.hasActiveTransfer()) {
+                pendingQsPeer = null
+                qsEngine.sendTo(target, ShareState.items.toList(), ShareState.texts.toList())
+            }
         }
         render()
     }
@@ -371,8 +651,17 @@ class MainActivity : Activity() {
     private fun addText(text: String) {
         if (ShareState.addText(text)) {
             ShareState.saveQueue(this)
-            userStopped = false
-            startServer()
+            if (activeTab == 0) {
+                userStopped = false
+                startServer()
+            }
+            val target = pendingQsPeer
+            if (target != null && activeTab == 1 && !qsUserStopped && qsEngine.active && !qsEngine.hasActiveTransfer()) {
+                pendingQsPeer = null
+                qsEngine.sendTo(target, ShareState.items.toList(), ShareState.texts.toList())
+            }
+        } else {
+            pendingQsPeer = null
         }
         render()
     }
@@ -396,22 +685,32 @@ class MainActivity : Activity() {
             selectAll()
         }
         ui.dialog(t("Send text"), t("It shows up on the other device's page with a Copy button."), content = box,
-            positive = "Send", negative = "Cancel", onPositive = { addText(box.text.toString()) })
+            positive = "Send", negative = "Cancel",
+            onPositive = { addText(box.text.toString()) },
+            onNegative = { pendingQsPeer = null },
+        ).setOnCancelListener { pendingQsPeer = null }
     }
 
     @Deprecated("framework Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data == null) return
+        if (resultCode != RESULT_OK || data == null) {
+            if (requestCode == REQ_MEDIA || requestCode == REQ_FILES || requestCode == REQ_FOLDER) pendingQsPeer = null
+            return
+        }
         if (requestCode == REQ_FOLDER) {
-            val tree = data.data ?: return
+            val tree = data.data ?: run { pendingQsPeer = null; return }
             try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             toast("Scanning folder…")
             Thread {
                 val collected = collectFolder(tree)
                 main.post {
-                    if (collected.isEmpty()) toast("No files found in folder")
-                    else addUris(collected.map { it.first }, persist = false, relPaths = collected.toMap())
+                    if (collected.isEmpty()) {
+                        pendingQsPeer = null
+                        toast("No files found in folder")
+                    } else {
+                        addUris(collected.map { it.first }, persist = false, relPaths = collected.toMap())
+                    }
                 }
             }.start()
             return
@@ -419,6 +718,7 @@ class MainActivity : Activity() {
         val uris = mutableListOf<Uri>()
         data.clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let { uris += it } }
         data.data?.let { if (it !in uris) uris += it }
+        if (uris.isEmpty()) pendingQsPeer = null
         addUris(uris, persist = requestCode == REQ_FILES)
     }
 
@@ -501,7 +801,6 @@ class MainActivity : Activity() {
     }
 
     private fun stopServer() {
-        android.util.Log.i("AstraDrop", "stopServer", Throwable("caller"))
         userStopped = true
         stopService(Intent(this, ServerService::class.java))
     }
@@ -532,7 +831,7 @@ class MainActivity : Activity() {
             val at = IntArray(2).also { h.getLocationInWindow(it) }
             at[1] + h.height <= 0 || h.height == 0
         } ?: false
-        smoothViews.forEach { (v, tr) -> v.layoutTransition = if (heroOffscreen) null else tr }
+        applySmooth()
         val s = state()
         val tint = when (s) {
             State.READY, State.NFC_OFF, State.NO_NFC -> p.link
@@ -540,13 +839,14 @@ class MainActivity : Activity() {
             State.NO_NET -> p.warn
         }
         val autoOn = AutoNfc.switchingOn
+        val effectiveReady = s == State.READY || (s == State.NFC_OFF && autoOn)
         val visit = Visits.connected() && ShareState.running
         val conn = if (visit) Devices.connected() else emptyList()
         devNetKey = "$visit:${conn.joinToString { it.id }}:${Devices.pending().size}:${Visits.transfers().size}"
         heroTitle.text = when {
             conn.size > 1 -> I18n.plural(conn.size, "%d device connected", "%d devices connected")
             visit -> t("%s connected").format(Devices.connectedLabel())
-            s == State.READY -> t("Ready")
+            effectiveReady -> t("Ready")
             s == State.NFC_OFF || s == State.NO_NFC -> t("Ready to scan")
             s == State.NO_NET -> t("Connect to a network")
             else -> t("Sharing is paused")
@@ -554,15 +854,15 @@ class MainActivity : Activity() {
         heroSub.text = when {
             conn.size > 1 -> t("The page is open on several devices. Files you add here show up there by themselves.")
             visit -> t("The page is open on %s. Files you add here show up there by themselves.").format(Devices.connectedLabel())
-            s == State.READY -> t("Hold the other phone to the back of this phone, or let it scan the code.")
-            s == State.NFC_OFF -> if (autoOn) t("Turning NFC on…") else t("The other device can scan the code. To tap instead, turn on NFC.")
+            effectiveReady -> t("Hold the other phone to the back of this phone, or let it scan the code.")
+            s == State.NFC_OFF -> t("The other device can scan the code. To tap instead, turn on NFC.")
             s == State.NO_NFC -> t("This phone has no NFC, so the other device scans the code.")
             s == State.NO_NET -> t("Both devices need to be on the same Wi-Fi, or on this phone's hotspot (below).")
             else -> t("The other device can't open your page until sharing starts again.")
         }
         // own glass disc: gold with the same rim and glow as the filled buttons when ready,
         // otherwise clear glass tinted by the state. Rebuilt only when that changes (new glass = shader compile)
-        val ready = s == State.READY || s == State.NFC_OFF || s == State.NO_NFC
+        val ready = effectiveReady || s == State.NFC_OFF || s == State.NO_NFC
         icon.imageTintList = ColorStateList.valueOf(if (ready) p.onAccent else tint)
         val discKey = if (ready) 1 else tint
         if (iconTint != discKey) {
@@ -577,27 +877,580 @@ class MainActivity : Activity() {
         stopBtn.visibility = if (ShareState.running) View.VISIBLE else View.GONE
         renderTransfers()
         renderDevices()
+        renderPushPeers()
         askPending()
 
         // the two ways to connect: always shown, greyed when they can't work right now
         val net = s != State.NO_NET && s != State.OFF
-        val engine = AutoNfc.enabled(this) && AutoNfc.setUp(this)
+        val engine = AutoNfc.nfcAuto(this)
         tapWay.set(
             when {
                 nfc == null -> t("Not on this phone")
-                autoOn -> t("Turning NFC on…")
+                autoOn -> if (engine) t("NFC on · Tap to turn off") else t("NFC on · Hold phones together")
                 s == State.NFC_OFF -> t("NFC off · Tap to turn on")
                 engine -> t("NFC on · Tap to turn off")
                 else -> t("NFC on · Hold phones together")
             },
-            active = net && nfc?.isEnabled == true, warn = s == State.NFC_OFF && !autoOn, dim = nfc == null || nfc?.isEnabled != true,
+            active = net && (nfc?.isEnabled == true || autoOn), warn = s == State.NFC_OFF && !autoOn, dim = nfc == null || (nfc?.isEnabled != true && !autoOn),
         )
         scanWay.set(t("QR code of the link"), active = net, warn = false, dim = !net)
 
         renderNetworks()
         renderSendGrid()
         renderRecvGrid()
+        renderAndroidTab()
         settingRefresh.forEach { it() }
+        syncKeepScreenOn()
+    }
+
+    private fun hasWebActivity(): Boolean =
+        Visits.transfers().isNotEmpty() || Devices.connected().isNotEmpty() || Devices.pending().isNotEmpty()
+
+    private fun syncKeepScreenOn() {
+        val keep = qsEngine.hasActiveTransfer() || Visits.transfers().isNotEmpty() || Compressor.batchBusy
+        if (keep) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Sharing runs while the person has it on, whichever tab is showing: switching tabs changes nothing. */
+    private fun syncIphoneTabServices() {
+        if (!userStopped) startServer()
+        setPreferredTag(ShareState.uiVisible)
+        if (ShareState.uiVisible && !userStopped && ShareState.running && AutoNfc.enabled(this)) {
+            AutoNfc.set(this, true)
+        }
+    }
+
+    /** Auto-Bluetooth asked for since Quick Share was started (its answer calls back into sync). */
+    private var qsBtAsked = false
+
+    /** Quick Share runs while the person has it on, whichever tab is showing. */
+    private fun syncQuickShareRunning() {
+        if (!qsUserStopped) {
+            qsEngine.refreshWifiState()
+            if (qsEngine.hasWifiPermission()) {
+                qsEngine.start()
+                qsEngine.ensureBleStarted()
+            }
+            if (AutoNfc.btAuto(this) && !qsBtAsked) {
+                qsBtAsked = true
+                AutoNfc.qsBt(this, true)
+            }
+        } else {
+            qsBtAsked = false
+            qsOfferDialog?.dismiss()
+            qsOfferDialog = null
+            qsOfferId = 0L
+            // this runs every few seconds: only stop what is still going
+            if (qsEngine.active || qsEngine.hasActiveTransfer()) qsEngine.stop()
+            AutoNfc.qsBt(this, false)
+        }
+    }
+
+    /** Quick Share offers are taken without asking for 10 minutes (for a batch from your own laptop), or not. */
+    private fun toggleQsAcceptAll() {
+        qsEngine.acceptAllUntil = if (qsEngine.acceptAllLeftMs() > 0) 0L else android.os.SystemClock.elapsedRealtime() + 10 * 60_000L
+        updateQsAcceptPill()
+    }
+
+    private fun updateQsAcceptPill() {
+        val btn = qsAcceptBtn ?: return
+        btn.removeCallbacks(qsAcceptTick)
+        val left = qsEngine.acceptAllLeftMs()
+        if (left > 0) {
+            val s = (left + 999) / 1000
+            btn.text = t("Stop accepting · %s").format("%d:%02d".format(s / 60, s % 60))
+            btn.setTextColor(p.warn)
+            btn.postDelayed(qsAcceptTick, 1000L)
+        } else {
+            btn.text = t("Accept all for 10 min")
+            btn.setTextColor(p.link)
+        }
+    }
+
+    private fun toggleQuickShare() {
+        pauseSmooth(600L)
+        qsUserStopped = !qsUserStopped
+        if (qsUserStopped) {
+            qsOfferDialog?.dismiss()
+            qsOfferDialog = null
+            qsOfferId = 0L
+            qsEngine.stop()
+            AutoNfc.qsBt(this, false)
+        } else {
+            syncQuickShareRunning()
+        }
+        renderAndroidTab()
+    }
+
+    private fun onQsWifiTile() {
+        if (!qsEngine.hasWifiPermission()) {
+            requestPermissions(qsEngine.requiredPermissions(), REQ_QS_PERMS)
+            return
+        }
+        if (AutoNfc.enabled(this) && AutoNfc.setUp(this)) {
+            if (qsWifiBusy) return
+            val targetOn = !qsEngine.isWifiEnabled()
+            qsWifiBusy = true
+            renderAndroidTab()
+            AutoNfc.wifiNow(this, targetOn) {
+                qsWifiBusy = false
+                refreshNetworks()
+                qsEngine.refreshWifiState()
+                syncQuickShareRunning()
+                render()
+                main.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        refreshNetworks()
+                        qsEngine.refreshWifiState()
+                        syncQuickShareRunning()
+                        render()
+                    }
+                }, 1500L)
+            }
+            return
+        }
+        runCatching { startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
+            .onFailure { Nav.wifi(this) }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun onQsBluetoothTile() {
+        if (!qsEngine.hasBlePermission()) {
+            requestPermissions(qsEngine.requiredPermissions(), REQ_QS_PERMS)
+            return
+        }
+        if (AutoNfc.enabled(this) && AutoNfc.setUp(this)) {
+            if (qsBtBusy) return
+            val targetOn = !qsEngine.isBluetoothEnabled()
+            qsBtBusy = true
+            renderAndroidTab()
+            AutoNfc.btNow(this, targetOn) {
+                qsBtBusy = false
+                if (targetOn) {
+                    main.postDelayed({
+                        if (!isFinishing && !isDestroyed) {
+                            qsEngine.ensureBleStarted()
+                            renderAndroidTab()
+                        }
+                    }, 900L)
+                }
+                renderAndroidTab()
+            }
+            return
+        }
+        if (!qsEngine.isBluetoothEnabled()) {
+            val enabledIntent = Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+            if (runCatching { startActivity(enabledIntent) }.isSuccess) return
+        }
+        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+    }
+
+    private fun renderAndroidTab() {
+        tryDirectSend()
+        val hTitle = qsHeroTitle ?: return
+        val hSub = qsHeroSub ?: return
+        val permBtn = qsPermBtn ?: return
+        val tBox = qsTransferBox ?: return
+        val pBox = qsPeersBox ?: return
+        val pHint = qsPeersHint ?: return
+
+        val hasWifiPerm = qsEngine.hasWifiPermission()
+        val hasBlePerm = qsEngine.hasBlePermission()
+        val hasAllPerms = qsEngine.hasAllPermissions()
+        val btOn = qsEngine.isBluetoothEnabled()
+        val ap = AutoNfc.enabled(this) && AutoNfc.setUp(this)
+        val showStart = qsUserStopped && hasWifiPerm
+        qsPrimaryBtn?.visibility = if (showStart) View.VISIBLE else View.GONE
+        permBtn.visibility = if (!hasAllPerms && !showStart) View.VISIBLE else View.GONE
+        permBtn.text = if (!hasWifiPerm) t("Allow Nearby & Bluetooth") else t("Allow Bluetooth")
+        qsActionsBox?.visibility = if (!qsUserStopped) View.VISIBLE else View.GONE
+
+        val netKind = qsEngine.networkKind()
+        hTitle.text = when {
+            qsUserStopped -> t("Quick Share is paused")
+            !hasWifiPerm -> t("Permission needed")
+            !qsEngine.wifiReady -> t("Connect to Wi-Fi")
+            else -> t("Quick Share")
+        }
+        hSub.text = when {
+            qsUserStopped -> t("Other devices can't see this phone until Quick Share starts again.")
+            !hasWifiPerm -> t("Allow Nearby Wi-Fi & Bluetooth so this phone can discover and receive from Quick Share devices.")
+            !qsEngine.wifiReady -> t("Connect both phones to the same Wi-Fi network to send and receive files.")
+            qsEngine.active -> when (netKind) {
+                QsEngine.NetworkKind.HOTSPOT -> t("Visible as %s · Hotspot").format(qsEngine.localDeviceName)
+                else -> t("Visible as %s · Wi-Fi").format(qsEngine.localDeviceName)
+            }
+            else -> t("Ready when open on this tab.")
+        }
+
+        val ready = !qsUserStopped && hasWifiPerm && qsEngine.wifiReady && qsEngine.active
+        val tint = when {
+            qsUserStopped -> p.sub
+            !hasWifiPerm || !qsEngine.wifiReady -> p.warn
+            else -> p.link
+        }
+        qsIcon?.imageTintList = ColorStateList.valueOf(if (ready) p.onAccent else tint)
+        val discKey = if (ready) 1 else tint
+        if (qsIconTint != discKey) {
+            qsIconTint = discKey
+            qsIconBg?.apply {
+                background = if (ready) accentGradient(32.dp) else glass(32.dp, alpha(tint, if (isDark()) 0.16f else 0.12f))
+                elevation = if (ready && p.halo != 0) 0f else if (isDark()) 4.dp.toFloat() else 5.dp.toFloat()
+            }
+        }
+
+        val wifi = addrs.firstOrNull { it.kind == "Wi-Fi" }
+        val hot = addrs.firstOrNull { it.kind == "Hotspot" }
+        val wifiOn = qsEngine.isWifiEnabled() || wifi != null
+        val hotReady = wifi == null && hot != null
+        qsWifiTile?.set(
+            when {
+                !hasWifiPerm -> t("Permission needed")
+                qsWifiBusy -> t("Switching…")
+                wifi != null -> (wifiName ?: t("Connected")) + if (ap) " · " + t("Tap to turn off") else ""
+                hotReady -> t("Hotspot active")
+                wifiOn -> t("Not connected") + if (ap) " · " + t("Tap to turn off") else " · " + t("Tap to join")
+                else -> t("Off · Tap to turn on")
+            },
+            active = hasWifiPerm && !qsWifiBusy && (wifiOn || hotReady),
+            warn = !hasWifiPerm || (!qsWifiBusy && !wifiOn && !hotReady),
+            dim = !hasWifiPerm || (!qsWifiBusy && !wifiOn && !hotReady),
+        )
+        qsBtTile?.set(
+            when {
+                !hasBlePerm -> t("Permission needed")
+                qsBtBusy -> t("Switching…")
+                btOn -> if (ap) t("On · Tap to turn off") else t("On · Fast discovery")
+                else -> t("Off · Tap to turn on")
+            },
+            active = hasBlePerm && !qsBtBusy && btOn,
+            warn = !hasBlePerm || (!qsBtBusy && !btOn),
+            dim = !hasBlePerm || (!qsBtBusy && !btOn),
+        )
+        qsToggleBtn?.text = t("Stop Quick Share")
+        updateQsAcceptPill()
+        qsPeersCardView?.let { pc ->
+            val childAlpha = if (qsUserStopped) 0.28f else 1f
+            for (i in 0 until pc.childCount) pc.getChildAt(i).alpha = childAlpha
+        }
+        qsPeersScrim?.visibility = if (qsUserStopped) View.VISIBLE else View.GONE
+        pHint.text = when {
+            qsUserStopped -> t("Quick Share is paused. Tap Start Quick Share above to discover nearby devices.")
+            netKind == QsEngine.NetworkKind.HOTSPOT -> t("Looking for Android & Windows Quick Share devices on your hotspot. Make sure Quick Share is open or visible to Everyone on the other device.")
+            else -> t("Looking for Android & Windows Quick Share devices on the same Wi-Fi. Make sure Quick Share is open or visible to Everyone on the other device.")
+        }
+
+        val tr = qsEngine.transfer
+        val trKey = "${System.identityHashCode(tBox)}:${isDark()}:$tr"
+        if (trKey == qsLastTransferKey) Unit
+        else if (tr == null) {
+            qsLastTransferKey = trKey
+            tBox.removeAllViews()
+            tBox.visibility = View.GONE
+        } else {
+            tBox.removeAllViews()
+            tBox.visibility = View.VISIBLE
+            val cardBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(14.dp, 12.dp, 14.dp, 12.dp)
+                background = glass(18.dp, level = 1)
+                clipChildren = false
+                clipToPadding = false
+            }
+            if (tr.finished || tr.error != null) {
+                val doneRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    clipChildren = false
+                    clipToPadding = false
+                }
+                val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                val dirLabel = when {
+                    tr.error != null -> tr.error
+                    else -> tr.status
+                }
+                titleCol.addView(TextView(this).apply {
+                    text = dirLabel
+                    textSize = 15f
+                    setTextColor(if (tr.error != null) p.warn else p.fg)
+                    typeface = fontMedium
+                })
+                if (tr.error == null && tr.totalBytes > 0L) {
+                    titleCol.addView(TextView(this).apply {
+                        text = fmtBytes(tr.totalBytes)
+                        textSize = 13f
+                        setTextColor(p.sub)
+                        setPadding(0, 2.dp, 0, 0)
+                    })
+                }
+                doneRow.addView(titleCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                if (tr.canRetry) {
+                    doneRow.addView(
+                        smallPill("Retry") { qsEngine.retryLastSend() },
+                        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 10.dp },
+                    )
+                }
+                doneRow.addView(
+                    smallPill("Done") { qsEngine.dismissTransfer() },
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = if (tr.canRetry) 8.dp else 10.dp },
+                )
+                cardBox.addView(doneRow)
+            } else {
+                val head = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    clipChildren = false
+                    clipToPadding = false
+                }
+                val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                val baseDirLabel = if (tr.direction == QsEngine.Direction.SEND) {
+                    t("Sending to %s").format(tr.peerName)
+                } else {
+                    t("Receiving from %s").format(tr.peerName)
+                }
+                val dirLabel = if (tr.itemCount > 1 && tr.itemIndex > 0) {
+                    "$baseDirLabel · ${tr.itemIndex}/${tr.itemCount}"
+                } else {
+                    baseDirLabel
+                }
+                titleCol.addView(TextView(this).apply {
+                    text = dirLabel
+                    textSize = 15f
+                    setTextColor(p.fg)
+                    typeface = fontMedium
+                })
+                if (tr.currentFile.isNotEmpty()) {
+                    titleCol.addView(TextView(this).apply {
+                        text = tr.currentFile
+                        textSize = 13f
+                        setTextColor(p.sub)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.MIDDLE
+                    })
+                }
+                head.addView(titleCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                if (tr.pin.isNotEmpty()) {
+                    head.addView(TextView(this).apply {
+                        text = "PIN ${tr.pin}"
+                        textSize = 14f
+                        setTextColor(p.onAccent)
+                        typeface = fontBold
+                        setPadding(10.dp, 5.dp, 10.dp, 5.dp)
+                        background = accentGradient(12.dp)
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+                }
+                cardBox.addView(head)
+
+                val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 1000
+                    isIndeterminate = tr.totalBytes <= 0L
+                    progress = if (tr.totalBytes > 0L) ((tr.doneBytes.toDouble() / tr.totalBytes) * 1000).toInt().coerceIn(0, 1000) else 0
+                    indeterminateTintList = ColorStateList.valueOf(p.link)
+                    progressTintList = ColorStateList.valueOf(p.link)
+                    progressBackgroundTintList = ColorStateList.valueOf(alpha(p.fg, 0.15f))
+                }
+                cardBox.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, 6.dp).apply { topMargin = 8.dp })
+
+                val foot = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    clipChildren = false
+                    clipToPadding = false
+                }
+                val detail = buildString {
+                    append(tr.status)
+                    if (tr.totalBytes > 0L) append(" · ").append(fmtBytes(tr.doneBytes)).append(" / ").append(fmtBytes(tr.totalBytes))
+                    if (tr.bytesPerSec > 0L) append(" · ").append(fmtMbps(tr.bytesPerSec))
+                    if (tr.etaSec > 0) append(" · ").append(t("about %s left").format(fmtDuration(tr.etaSec * 1000L)))
+                }
+                foot.addView(TextView(this).apply {
+                    text = detail
+                    textSize = 13f
+                    setTextColor(p.sub)
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                foot.addView(smallPill("Cancel") { qsEngine.cancelTransfer() }, pillParams())
+                cardBox.addView(foot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 8.dp })
+            }
+            tBox.addView(cardBox)
+            qsLastTransferKey = trKey
+        }
+
+        val peersNow = qsEngine.peers
+        val peersKey = peersNow.joinToString("|") { "${it.endpointId}:${it.name}:${it.deviceType}:${it.host}:${it.port}" }
+        if (peersKey != qsLastPeersKey) {
+            qsLastPeersKey = peersKey
+            pBox.removeAllViews()
+            if (peersNow.isEmpty()) {
+                pBox.visibility = View.GONE
+                pHint.visibility = View.VISIBLE
+            } else {
+                pHint.visibility = View.GONE
+                pBox.visibility = View.VISIBLE
+                peersNow.forEachIndexed { idx, peer ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(14.dp, 12.dp, 14.dp, 12.dp)
+                        background = glass(18.dp)
+                        foreground = ripple(null, 18.dp)
+                        clipChildren = false
+                        clipToPadding = false
+                    }
+                    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(TextView(this).apply {
+                        text = peer.name
+                        textSize = 15.5f
+                        setTextColor(p.fg)
+                        typeface = fontMedium
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    col.addView(TextView(this).apply {
+                        text = t(QsFrames.deviceTypeLabel(peer.deviceType))
+                        textSize = 12.5f
+                        setTextColor(p.sub)
+                    })
+                    row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    val sendTrigger = {
+                        if (ShareState.items.isEmpty() && ShareState.texts.isEmpty()) {
+                            pendingQsPeer = peer
+                            showAddMenu(row) { pendingQsPeer = null }
+                        } else {
+                            qsEngine.sendTo(peer, ShareState.items.toList(), ShareState.texts.toList())
+                        }
+                    }
+                    row.setOnClickListener { sendTrigger() }
+                    row.addView(smallPill("Send") { sendTrigger() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+                    pBox.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (idx > 0) topMargin = 8.dp })
+                }
+            }
+        }
+
+        val pending = qsEngine.incomingOffer
+        if (pending == null) {
+            if (qsOfferDialog?.isShowing == true) {
+                val dlg = qsOfferDialog
+                qsOfferDialog = null
+                qsOfferId = 0L
+                dlg?.dismiss()
+            } else {
+                qsOfferDialog = null
+                qsOfferId = 0L
+            }
+        } else if (pending.id != qsOfferId) {
+            qsOfferDialog?.dismiss()
+            qsOfferId = pending.id
+            val offer = pending.offer
+            val summary = buildString {
+                if (offer.files.isNotEmpty()) append(I18n.plural(offer.files.size, "%d file", "%d files"))
+                if (offer.texts.isNotEmpty()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(I18n.plural(offer.texts.size, "%d text", "%d texts"))
+                }
+                if (offer.totalBytes > 0L) append(" · ").append(fmtBytes(offer.totalBytes))
+            }
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            box.addView(TextView(this).apply {
+                text = summary
+                textSize = 14.5f
+                setTextColor(p.sub)
+                gravity = Gravity.CENTER
+            })
+            val previewItems = buildList {
+                offer.files.forEach { add(it.name to if (it.size > 0L) fmtBytes(it.size) else "") }
+                offer.texts.forEach { add(it.title to "") }
+            }
+            if (previewItems.isNotEmpty()) {
+                val listScroll = ScrollView(this).apply {
+                    isVerticalScrollBarEnabled = true
+                    overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                }
+                val listCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(12.dp, 8.dp, 12.dp, 8.dp)
+                    background = glass(14.dp)
+                }
+                previewItems.take(12).forEachIndexed { i, (itemName, itemSize) ->
+                    val itemRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        if (i > 0) setPadding(0, 4.dp, 0, 0)
+                    }
+                    itemRow.addView(TextView(this).apply {
+                        text = itemName
+                        textSize = 13f
+                        setTextColor(p.fg)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.MIDDLE
+                    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                    if (itemSize.isNotEmpty()) {
+                        itemRow.addView(TextView(this).apply {
+                            text = itemSize
+                            textSize = 12f
+                            setTextColor(p.sub)
+                            setPadding(8.dp, 0, 0, 0)
+                        })
+                    }
+                    listCol.addView(itemRow)
+                }
+                if (previewItems.size > 12) {
+                    listCol.addView(TextView(this).apply {
+                        text = t("+%d more").format(previewItems.size - 12)
+                        textSize = 12.5f
+                        setTextColor(p.sub)
+                        setPadding(0, 4.dp, 0, 0)
+                    })
+                }
+                listScroll.addView(listCol)
+                val maxH = if (previewItems.size > 5) 168.dp else WRAP_CONTENT
+                box.addView(listScroll, LinearLayout.LayoutParams(MATCH_PARENT, maxH).apply { topMargin = 10.dp })
+            }
+            box.addView(TextView(this).apply {
+                text = "PIN  ${offer.pin}"
+                textSize = 22f
+                typeface = fontBold
+                setTextColor(p.link)
+                gravity = Gravity.CENTER
+                setPadding(18.dp, 10.dp, 18.dp, 10.dp)
+                background = glass(16.dp)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 14.dp })
+
+            var handled = false
+            val dlg = ui.dialog(
+                t("%s wants to share").format(offer.peerName),
+                content = box,
+                positive = "Accept",
+                negative = "Decline",
+                onPositive = {
+                    if (!handled) {
+                        handled = true
+                        qsOfferDialog = null
+                        pending.respond(true)
+                    }
+                },
+                onNegative = {
+                    if (!handled) {
+                        handled = true
+                        qsOfferDialog = null
+                        pending.respond(false)
+                    }
+                },
+            )
+            dlg.setCanceledOnTouchOutside(false)
+            dlg.setOnCancelListener {
+                if (!handled && qsOfferDialog === dlg) {
+                    handled = true
+                    qsOfferDialog = null
+                    pending.respond(false)
+                }
+            }
+            qsOfferDialog = dlg
+        }
+        syncKeepScreenOn()
     }
 
     private fun manualUrl(): String? {
@@ -618,6 +1471,7 @@ class MainActivity : Activity() {
     private fun renderTransfers() {
         val now = android.os.SystemClock.elapsedRealtime()
         val list = Visits.transfers().filter { now - it.startedAt >= 700L }
+        syncKeepScreenOn()
         if (list.isEmpty()) {
             if (transferBox.visibility == View.VISIBLE && now - transfersSeenAt < 1500L) {
                 main.postDelayed({ renderTransfers() }, 1500L - (now - transfersSeenAt) + 20L)
@@ -659,6 +1513,7 @@ class MainActivity : Activity() {
             val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000
                 progress = (f * 1000).toInt()
+                indeterminateTintList = ColorStateList.valueOf(p.link)
                 progressTintList = ColorStateList.valueOf(p.link)
                 progressBackgroundTintList = ColorStateList.valueOf(alpha(p.fg, 0.15f))
             }
@@ -778,12 +1633,12 @@ class MainActivity : Activity() {
         userStopped = false; refreshNetworks(); startServer()
     }
 
-    /** Tap tile: switches NFC on or off (Auto mode does it right here; otherwise the NFC page opens). */
+    /** Tap tile: switches NFC on or off (Auto NFC does it right here; otherwise the NFC page opens). */
     private fun onTap() {
         val a = nfc
         when {
             a == null -> toast(t("This phone has no NFC. Use Scan instead."))
-            AutoNfc.enabled(this) && AutoNfc.setUp(this) -> { AutoNfc.nfcNow(this, !a.isEnabled); render() }
+            AutoNfc.nfcAuto(this) -> { AutoNfc.nfcNow(this, !a.isEnabled); render() }
             else -> Nav.nfc(this)
         }
     }
@@ -791,8 +1646,32 @@ class MainActivity : Activity() {
     /** Long press on Tap: how tapping works. */
     private fun tapHelp() {
         ui.dialog(t("How to tap"),
-            t("1.  Unlock the other phone.\n2.  Hold its NFC antenna against the back of this phone, near the camera, for a second.\n3.  Tap the banner or link that appears.\n\nNothing happens? The other phone may have NFC off; use Scan instead."),
+            t("1.  Unlock the other phone.\n2.  Hold its NFC antenna against the back of this phone, near the camera, for a second.\n3.  Tap the banner or link that appears.\n\nNothing happens? The other phone may have NFC off; use Scan instead.") +
+                (Skin.tapHint()?.let { "\n\n" + t(it) } ?: ""),
             positive = t("Got it"))
+    }
+
+    /** A computer can't tap or scan: it types a short address and a one-time code. */
+    private fun onComputer() {
+        val h = ShareState.host
+        when {
+            state() == State.NO_NET -> { toast(t("Connect both devices to one network first")); return }
+            h == null || ShareState.port == 0 -> { toast(t("Sharing hasn't started yet")); return }
+        }
+        val address = "$h:${ShareState.port}"
+        val code = PinPref.newOneTime()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(t("Address"), 12.5f, p.sub))
+            addView(label(address, 24f, p.fg, bold = true).apply { setTextIsSelectable(true) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = 12.dp })
+            addView(label(t("Code"), 12.5f, p.sub))
+            addView(label(code, 34f, p.fg, bold = true).apply { letterSpacing = 0.25f })
+        }
+        ui.dialog(t("Connect a computer"),
+            t("On the computer, open a browser, type this address and enter the code. The code works once, for one computer, for 10 minutes.") + "\n\n" +
+                t("The computer must be on the same Wi-Fi as this phone, or joined to its hotspot."),
+            content = box, positive = "Done")
     }
 
     private fun onScan() {
@@ -806,20 +1685,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun hotspotOn() = addrs.any { it.kind == "Hotspot" || it.kind == "AstraDrop network" }
+    private fun hotspotOn() = addrs.any { it.kind == "Hotspot" }
 
     private fun renderNetworks() {
         val wifi = addrs.firstOrNull { it.kind == "Wi-Fi" }
-        val hot = addrs.firstOrNull { it.kind == "Hotspot" || it.kind == "AstraDrop network" }
+        val hot = addrs.firstOrNull { it.kind == "Hotspot" }
         val cur = addrs.firstOrNull { it.ip == ShareState.host }
-        val engine = AutoNfc.enabled(this) && AutoNfc.setUp(this)
+        val engine = AutoNfc.hotspotAuto(this)
         wifiTile.set(if (wifi != null) wifiName ?: t("Connected") else t("Not connected · Tap to join"),
             active = wifi != null && cur == wifi, warn = false, dim = wifi == null)
-        val hotName = if (OwnNetwork.active) OwnNetwork.ssid else savedHotspot()?.first
-        val known = hotName != null && !OwnNetwork.active && Visits.joined(this, hotName)
+        val hotName = savedHotspot()?.first
+        val known = hotName != null && Visits.joined(this, hotName)
         hotTile.set(
             when {
-                AutoNfc.hotspotBusy || OwnNetwork.starting -> t("Turning on…")
+                AutoNfc.hotspotBusy -> t("Turning on…")
                 hot != null -> (hotName ?: t("On")) + if (known) " · " + t("Device knows it") else ""
                 engine -> t("Off · Tap to turn on")
                 else -> t("Off · Tap to set up")
@@ -830,7 +1709,6 @@ class MainActivity : Activity() {
         val other = cur?.takeIf { it.kind == "Other" }
         netHint.text = when {
             cur == null -> t("Join a Wi-Fi network, or tap Hotspot.")
-            cur == hot && OwnNetwork.active -> t("The other device joins “%s” by scanning its Wi-Fi code (tap Hotspot).").format(OwnNetwork.ssid)
             cur == hot && known -> t("The other device has joined “%s” before and connects by itself.").format(hotName)
             cur == hot -> if (hotName != null) t("The other device must be connected to “%s”. Tap Hotspot for a code it can scan.").format(hotName)
                 else t("The other device must be connected to this phone's hotspot. Tap Hotspot for a code it can scan.")
@@ -845,29 +1723,28 @@ class MainActivity : Activity() {
         if (wifi == null) { Nav.wifi(this); return }
         ShareState.host = wifi.ip
         ShareState.notifyChanged()
-        // back on Wi-Fi: the hotspot (or quick network) isn't needed any more
-        if (OwnNetwork.active) OwnNetwork.stop()
-        if (hotspotOn() && AutoNfc.enabled(this) && AutoNfc.setUp(this)) AutoNfc.hotspotOff(this) { refreshNetworks(); render() }
+        // back on Wi-Fi: the hotspot isn't needed any more
+        if (hotspotOn() && AutoNfc.hotspotAuto(this)) AutoNfc.hotspotOff(this) { refreshNetworks(); render() }
     }
 
     /** Use the hotspot once it has an address (that takes a moment after switching on). */
     private fun preferHotspot(tries: Int = 20) {
         refreshNetworks()
-        val hot = addrs.firstOrNull { it.kind == "Hotspot" || it.kind == "AstraDrop network" }
+        val hot = addrs.firstOrNull { it.kind == "Hotspot" }
         if (hot != null) { ShareState.host = hot.ip; ShareState.notifyChanged(); return }
         if (tries > 0) main.postDelayed({ preferHotspot(tries - 1) }, 500)
     }
 
     /**
-     * Hotspot tile. Auto mode: switch on the phone's own hotspot and show its Wi-Fi code (the iPhone
+     * Hotspot tile. Auto hotspot: switch on the phone's own hotspot and show its Wi-Fi code (the iPhone
      * remembers it, so the code is needed only once). Without it: a code for a hotspot that's
-     * already on, or AstraDrop's quick network (new name and password every time).
+     * already on, else the way to Hotspot settings. No local-only hotspot: it has no internet, so the
+     * iPhone couldn't reach local-ip.sh (HTTPS) and would lose saving straight to Photos.
      */
     private fun onHotspotTile(forceCode: Boolean = false) {
-        val engine = AutoNfc.enabled(this) && AutoNfc.setUp(this)
+        val engine = AutoNfc.hotspotAuto(this)
         when {
-            AutoNfc.hotspotBusy || OwnNetwork.starting -> {}
-            OwnNetwork.active -> showOwnNetQr()
+            AutoNfc.hotspotBusy -> {}
             hotspotOn() -> {
                 preferHotspot(0)
                 val saved = savedHotspot()
@@ -895,10 +1772,10 @@ class MainActivity : Activity() {
             }
             else -> ui.dialog(t("Use a hotspot"),
                 t("The other device can join this phone instead of Wi-Fi.") + "\n\n" +
-                    t("Quick network: AstraDrop makes one just for it, nothing to type. Android picks a new name and password each time, so it scans a code every time.") + "\n\n" +
-                    t("Your own hotspot: the other device remembers it after scanning once. Turn it on in Settings and come back. Auto mode can turn it on for you."),
-                positive = t("Quick network"), negative = t("Hotspot settings"),
-                onNegative = { Nav.hotspot(this) }, onPositive = { startOwnNetwork() })
+                    t("Turn on your hotspot in Settings and come back, then tap Hotspot for a code the other device can scan. It remembers your hotspot after that.") + "\n\n" +
+                    t("Autopilot can turn it on for you."),
+                positive = t("Hotspot settings"), negative = t("Cancel"),
+                onPositive = { Nav.hotspot(this) })
         }
     }
 
@@ -924,13 +1801,14 @@ class MainActivity : Activity() {
         getSharedPreferences("astradrop", MODE_PRIVATE).edit().putString("ssid", ssid).putString("pass", pass).apply()
     }
 
-    /** Without Auto mode Android doesn't tell apps the hotspot's password: ask once. */
+    /** Without Auto hotspot Android doesn't tell apps the hotspot's password: ask once. */
     private fun askHotspotDetails() {
         val saved = savedHotspot()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val name = field(t("Hotspot name")).apply { setText(saved?.first ?: "") }
         val pass = field(t("Hotspot password")).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            typeface = fontRegular
             setText(saved?.second ?: "")
         }
         box.addView(name, LinearLayout.LayoutParams(MATCH_PARENT, 50.dp))
@@ -947,51 +1825,21 @@ class MainActivity : Activity() {
     }
 
     private fun showHotspotQr(ssid: String, pass: String) {
-        showQrDialog(OwnNetwork.wifiQr(ssid, pass), t("Join “%s”").format(ssid),
-            t("Open the Camera or Wi-Fi scanner on the other device, point it at this code and tap Join. It remembers this hotspot, so next time it joins by itself."),
-            negative = t("Edit"), onNegative = { askHotspotDetails() }.takeIf { !(AutoNfc.enabled(this) && AutoNfc.setUp(this)) })
+        // meanwhile the NFC tag hands out this hotspot: Android phones join with a tap
+        ShareState.wifiTag = ssid to pass
+        showQrDialog(WifiQr.text(ssid, pass), t("Join “%s”").format(ssid),
+            t("Open the Camera or Wi-Fi scanner on the other device, point it at this code and tap Join. It remembers this hotspot, so next time it joins by itself.") + "\n\n" +
+                t("Android phones can also tap now instead: tap Connect, then tap again to open the files."),
+            onDismiss = { ShareState.wifiTag = null },
+            negative = t("Edit"), onNegative = { askHotspotDetails() }.takeIf { !(AutoNfc.hotspotAuto(this)) })
     }
 
-    private fun startOwnNetwork() {
-        if (OwnNetwork.active || OwnNetwork.starting) return
-        if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES), REQ_NEARBY)
-            return
-        }
-        OwnNetwork.start(this) { err ->
-            if (err != null) Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
-            else {
-                if (!ShareState.running) { userStopped = false; startServer() }
-                preferHotspot()
-                OwnNetwork.ssid?.let { showOwnNetQr() }
-            }
-            render()
-        }
-        render()
-    }
-
-    private fun showOwnNetQr() {
-        val ssid = OwnNetwork.ssid ?: return
-        showQrDialog(OwnNetwork.wifiQr(ssid, OwnNetwork.pass), t("Join “%s”").format(ssid),
-            t("Open the Camera or Wi-Fi scanner on the other device, point it at this code and tap Join. Then tap Scan or hold the phones together."),
-            negative = t("Turn off"), onNegative = { OwnNetwork.stop(); main.postDelayed({ refreshNetworks(); render() }, 500) })
-    }
-
-    /** Quick Settings tile: ready to share; with Auto mode the hotspot goes on too (NFC already does). */
+    /** Quick Settings tile: ready to share; with Auto hotspot the hotspot goes on too (NFC already does). */
     private fun quickStart() {
         showTab(0)
         userStopped = false
         startServer()
-        if (AutoNfc.enabled(this) && AutoNfc.setUp(this) && !hotspotOn()) main.postDelayed({ onHotspotTile() }, 300)
-    }
-
-    @Deprecated("framework permission API")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val ok = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-        when (requestCode) {
-            REQ_NEARBY -> if (ok) startOwnNetwork() else toast(t("AstraDrop needs Nearby devices to create a network"))
-        }
+        if (AutoNfc.hotspotAuto(this) && !hotspotOn()) main.postDelayed({ onHotspotTile() }, 300)
     }
 
     private fun setCompressSelecting(on: Boolean) {
@@ -1048,6 +1896,7 @@ class MainActivity : Activity() {
 
     /** Overall progress of a running batch: status line with %, time left, and a bar. */
     private fun updateCompressBox() {
+        syncKeepScreenOn()
         if (!Compressor.batchBusy) { compressBox.visibility = View.GONE; return }
         compressBox.visibility = View.VISIBLE
         val total = Compressor.batchTotal.coerceAtLeast(1)
@@ -1093,13 +1942,18 @@ class MainActivity : Activity() {
     }
 
     /** Add+: what to add. */
-    private fun showAddMenu(anchor: View) {
-        showMenu(anchor, listOf(
-            MenuItem(t("Photos")) { pickMedia() },
-            MenuItem(t("Files")) { pickFiles() },
-            MenuItem(t("Folder")) { pickFolder() },
-            MenuItem(t("Text")) { askText() },
-        ))
+    private fun showAddMenu(anchor: View, onCancel: () -> Unit = {}) {
+        var chosen = false
+        showMenu(
+            anchor,
+            listOf(
+                MenuItem(t("Photos")) { chosen = true; pickMedia() },
+                MenuItem(t("Files")) { chosen = true; pickFiles() },
+                MenuItem(t("Folder")) { chosen = true; pickFolder() },
+                MenuItem(t("Text")) { chosen = true; askText() },
+            ),
+            onDismiss = { if (!chosen) onCancel() },
+        )
     }
 
     private fun removeAllShared() {
@@ -1242,9 +2096,38 @@ class MainActivity : Activity() {
     @Volatile private var heroOffscreen = false
     private val smoothViews = mutableListOf<Pair<android.view.ViewGroup, android.animation.LayoutTransition>>()
 
+    private var smoothPausedUntil = 0L
+
+    private fun applySmooth() {
+        val off = heroOffscreen || android.os.SystemClock.uptimeMillis() < smoothPausedUntil
+        smoothViews.forEach { (v, tr) ->
+            val want = if (off) null else tr
+            if (v.layoutTransition !== want) v.layoutTransition = want
+        }
+    }
+
+    /**
+     * Big swaps (a tab switch, Quick Share stopped or started) snap into place: gliding them made
+     * the page jump while it slid in, and nested transitions left the hero's rows overlapping.
+     */
+    private fun resumeSmooth() {
+        smoothPausedUntil = 0L
+        applySmooth()
+    }
+
+    private fun pauseSmooth(ms: Long) {
+        smoothPausedUntil = android.os.SystemClock.uptimeMillis() + ms
+        applySmooth()
+        main.postDelayed({ applySmooth() }, ms + 16)
+    }
+
     private fun smoothLayout(v: android.view.ViewGroup) {
         v.layoutTransition = android.animation.LayoutTransition().also { smoothViews += v to it }.apply {
             enableTransitionType(android.animation.LayoutTransition.CHANGING)
+            // only inside the card: animating the parents too also replays the scroll view's old scrollY
+            // over the finger (a swipe right after a switch went nowhere), and the places above size
+            // themselves on their own springs
+            setAnimateParentHierarchy(false)
             setDuration(320L)
             val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
             setInterpolator(android.animation.LayoutTransition.CHANGING, ease)
@@ -1349,7 +2232,7 @@ class MainActivity : Activity() {
                         updateSendSelectionVisuals()
                         updateSelectionUi()
                     } else {
-                        openViewer(item.orig ?: item.uri, item.origMime ?: item.mime)
+                        openViewer(item.uri, item.mime) // what will actually be sent (compressed copy if any)
                     }
                 },
             ).apply {
@@ -1717,7 +2600,10 @@ class MainActivity : Activity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
                 Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, texts.joinToString("\n\n"))
+            }
+            // texts ride along with files too (most targets show them as the message)
+            if (texts.isNotEmpty()) {
+                send.putExtra(Intent.EXTRA_TEXT, texts.joinToString("\n\n"))
             }
             dlg?.dismiss()
             try { startActivity(Intent.createChooser(send, null)) } catch (_: Exception) {}
@@ -1770,7 +2656,7 @@ class MainActivity : Activity() {
     private fun textTile(text: String, onRemove: (() -> Unit)?, onClick: () -> Unit): View {
         val tile = SquareFrame(this).apply {
             background = GradientDrawable().apply {
-                cornerRadius = 14.dp.toFloat()
+                cornerRadius = 14.dp * ROUND
                 setColor(p.tile)
                 setStroke(1.dp, p.stroke)
             }
@@ -1801,7 +2687,7 @@ class MainActivity : Activity() {
 
     private fun openViewer(uri: Uri, mime: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(CacheFiles.shareable(this, uri), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (_: Exception) {
             toast(t("No app can open this file"))
         }
@@ -1839,7 +2725,7 @@ class MainActivity : Activity() {
      * [live]: the link changes once a phone has used it (each one works once), so the code is
      * redrawn while keeping the dialog open so additional iPhones can scan immediately.
      */
-    private fun showQrDialog(text: String, title: String, message: String, negative: String? = null, onNegative: (() -> Unit)? = null, live: (() -> String?)? = null) {
+    private fun showQrDialog(text: String, title: String, message: String, negative: String? = null, onNegative: (() -> Unit)? = null, live: (() -> String?)? = null, onDismiss: (() -> Unit)? = null) {
         val bmp = try { qrBitmap(text) } catch (e: Exception) { Toast.makeText(this, t("QR failed") + (e.message?.let { ": $it" } ?: ""), Toast.LENGTH_SHORT).show(); return }
         val img = ImageView(this).apply {
             setImageBitmap(bmp)
@@ -1880,8 +2766,8 @@ class MainActivity : Activity() {
             syncLive()
             val l: () -> Unit = { img.post { syncLive() } }
             ShareState.addListener(l)
-            d.setOnDismissListener { ShareState.removeListener(l) }
-        }
+            d.setOnDismissListener { ShareState.removeListener(l); onDismiss?.invoke() }
+        } else if (onDismiss != null) d.setOnDismissListener { onDismiss() }
     }
 
     // ================================================================== layout
@@ -1917,10 +2803,26 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        // SolCube's sections: the bottom pill switches between Share and Settings
-        val sharePage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        val setPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
-        root.addView(sharePage, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // SolCube's sections: the bottom pill switches between iPhone, Android, and Settings
+        fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        // iPhone and Android share Sending and Received: one page, with each tab's own sections above
+        // and below them (the other tab's are gone). A switch morphs the cards (see selectTab).
+        val sharedPage = column()
+        val shareTop = column()
+        val androidTop = column()
+        val shareBottom = column()
+        val androidBottom = column()
+        val topSlot = column().apply {
+            addView(shareTop, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(androidTop, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val bottomSlot = column().apply {
+            addView(shareBottom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(androidBottom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        sharedPage.addView(topSlot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val setPage = column()
+        root.addView(sharedPage, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(setPage, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // same title as SolCube: 42sp bold, pinned over the page (it floats up a little and the
@@ -1931,7 +2833,7 @@ class MainActivity : Activity() {
         }
 
         // ---- status: what's going on, and the two ways the iPhone connects
-        val hero = card().apply { clipChildren = false; clipToPadding = false }
+        val hero = topCard()
         val heroRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false
@@ -1946,7 +2848,7 @@ class MainActivity : Activity() {
             // a raised glass disc like SolCube's chevron badges
             elevation = if (isDark()) 4.dp.toFloat() else 5.dp.toFloat()
             outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height); o.alpha = 1f }
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height); o.alpha = 0.99f }
             }
             outlineAmbientShadowColor = if (isDark()) Color.argb(120, 0, 0, 0) else Color.argb(85, 30, 24, 18)
             outlineSpotShadowColor = if (isDark()) Color.argb(230, 0, 0, 0) else Color.argb(185, 30, 24, 18)
@@ -1986,6 +2888,8 @@ class MainActivity : Activity() {
         ways.addView(tapWay, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         ways.addView(scanWay, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = 10.dp })
         hero.addView(ways, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 18.dp })
+        pushBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        hero.addView(pushBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 10.dp })
 
         // small glass pills (SolCube style): wrap cleanly across languages
         val actions = LinearLayout(this).apply {
@@ -2020,15 +2924,10 @@ class MainActivity : Activity() {
         actions.addView(stopBtn, rowPillParams())
         hero.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
         // SolCube's first card sits 100dp lower than its title gap (its "Can't find a feature?" pill row)
-        sharePage.addView(hero, cardParams().apply { topMargin = 100.dp })
+        shareTop.addView(hero, cardParams().apply { topMargin = 100.dp })
         // the card grows and shrinks smoothly (NFC tile text, Start/Stop, devices) and the cards below follow
-        listOf(hero, heroRow, heroText, ways, tapWay, scanWay, actions, sharePage).forEach { smoothLayout(it) }
+        listOf(hero, heroRow, heroText, ways, tapWay, scanWay, actions, shareTop, sharedPage).forEach { smoothLayout(it) }
         // scrolled past the top card: when it changes height, keep what's on screen where it is
-        heroCard = hero
-        hero.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
-            val dh = (b - t) - (ob - ot)
-            if (dh != 0 && ob > ot && heroOffscreen) scrollView.scrollBy(0, dh)
-        }
 
         // ---- network
         val net = card()
@@ -2042,9 +2941,9 @@ class MainActivity : Activity() {
         net.addView(tiles, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
         netHint = label("", 14f, p.sub).apply { setPadding(2.dp, 12.dp, 0, 0); setLineSpacing(0f, 1.15f) }
         net.addView(netHint)
-        sharePage.addView(net, cardParams())
+        shareTop.addView(net, cardParams())
 
-        // ---- to the iPhone
+        // ---- to the iPhone (shared Sending card mounted here or on the Android tab)
         val send = card()
         val sendHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -2080,6 +2979,7 @@ class MainActivity : Activity() {
         compressBox.addView(cRow)
         compressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
+            indeterminateTintList = ColorStateList.valueOf(p.link)
             progressTintList = ColorStateList.valueOf(p.link)
             progressBackgroundTintList = ColorStateList.valueOf(alpha(p.fg, 0.15f))
         }
@@ -2091,7 +2991,7 @@ class MainActivity : Activity() {
         send.addView(sendHint)
         sendGrid = SelectableGrid()
         send.addView(sendGrid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 10.dp })
-        sharePage.addView(send, cardParams())
+        sharedPage.addView(send, cardParams())
 
         // ---- received
         val recv = card()
@@ -2109,41 +3009,126 @@ class MainActivity : Activity() {
         recv.addView(recvHint)
         recvGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         recv.addView(recvGrid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 10.dp })
-        sharePage.addView(recv, cardParams())
+        sharedPage.addView(recv, cardParams())
+        sharedPage.addView(bottomSlot, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        // ---- Auto mode (optional extra, needs the one-time engine setup)
-        val auto = card()
+        val computerCard = card()
+        val compHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        compHead.addView(sectionTitle("Computer"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        compHead.addView(
+            smallPill("Connect") { onComputer() },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp },
+        )
+        computerCard.addView(compHead)
+        computerCard.addView(
+            label("Type a short address into any browser and enter a one-time code. Drop files into the upload box to send them here.", 14f, p.sub).apply {
+                setPadding(0, 8.dp, 0, 0)
+                setLineSpacing(0f, 1.15f)
+            },
+        )
+        shareBottom.addView(computerCard, cardParams())
+
+        val cantConnectRow = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                smallPill("Can't connect?") { showTroubleshooter() },
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL),
+            )
+        }
+        shareBottom.addView(cantConnectRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = 2.dp
+            bottomMargin = 10.dp
+        })
+
+        // on its own glass pill so it reads over the wallpaper
+        val shareFooter = FrameLayout(this).apply {
+            addView(label("Keep AstraDrop open while transferring. Swipe it away to stop sharing.", 12.5f, p.sub).apply {
+                gravity = Gravity.CENTER
+                maxWidth = (resources.displayMetrics.widthPixels - 40.dp).coerceAtLeast(200.dp)
+                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
+                background = glass(16.dp, level = 0)
+            }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        }
+        shareBottom.addView(shareFooter, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 4.dp })
+
+        // ---- Autopilot (optional extra, needs the one-time engine setup)
+        val auto = topCard()
         val autoHead = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false
         }
-        val autoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        titleRow.addView(sectionTitle("Auto mode"))
+        titleRow.addView(settingsCardTitle("Autopilot").apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
         titleRow.addView(label("EXTRA", 10.5f, p.link, bold = true).apply {
             letterSpacing = 0.08f
             setPadding(8.dp, 3.dp, 8.dp, 3.dp)
             background = rounded(alpha(p.link, 0.14f), 10.dp)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
-        autoCol.addView(titleRow)
-        autoText = label("", 14f, p.sub).apply { setPadding(0, 4.dp, 0, 0); setLineSpacing(0f, 1.15f) }
-        autoCol.addView(autoText)
-        autoHead.addView(autoCol, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        autoHead.addView(titleRow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         autoBtn = ui.button("", filled = true, size = 15f, radius = 20) { onAutoButton() }.apply {
-            maxLines = 2
+            maxLines = 1
             minimumHeight = 40.dp
-            setPadding(16.dp, 9.dp, 16.dp, 9.dp)
+            setPadding(12.dp, 8.dp, 12.dp, 8.dp)
         }
-        autoHead.addView(autoBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 12.dp })
+        autoHead.addView(autoBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+        val autoChevron = chevronBadge(false)
+        autoHead.addView(autoChevron, LinearLayout.LayoutParams(30.dp, 30.dp).apply { leftMargin = 8.dp })
         auto.addView(autoHead)
+
+        autoText = label("", 14f, p.sub).apply { setPadding(0, 6.dp, 0, 0); setLineSpacing(0f, 1.15f) }
+        auto.addView(autoText)
+
         autoNote = label("", 13.5f, p.warn).apply {
             setPadding(0, 10.dp, 0, 0); setLineSpacing(0f, 1.15f)
             setOnClickListener { onAutoNote() }
         }
         auto.addView(autoNote)
+
+        val autoBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        autoBody.addView(View(this).apply { setBackgroundColor(p.stroke) },
+            LinearLayout.LayoutParams(MATCH_PARENT, 1.dp).apply { topMargin = 14.dp })
+        autoParts.clear()
+        for ((key, name, desc) in listOf(
+            Triple(AutoNfc.NFC, "Auto NFC", "On when you open AstraDrop, off when you close it. The Tap tile switches it any time."),
+            Triple(AutoNfc.HOTSPOT, "Auto hotspot", "The Hotspot tile turns on your own hotspot and shows its code, no password to type. It goes back off when sharing stops."),
+            Triple(AutoNfc.BT, "Auto Bluetooth", "Turns Bluetooth on while the Android tab is open so Quick Share can discover nearby devices faster, and turns it back off afterwards."),
+            Triple(AutoNfc.PERMS, "Auto permissions", "Notifications, running in the background and the NFC pill are allowed for you, and Wireless debugging comes back on by itself."),
+        )) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(label(name, 15f, p.fg, bold = true))
+            col.addView(label(desc, 12.5f, p.sub).apply { setPadding(0, 3.dp, 0, 0); setLineSpacing(0f, 1.12f) })
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            val pill = smallPill("") {
+                if (AutoNfc.enabled(this) && AutoNfc.setUp(this)) {
+                    AutoNfc.setFeature(this, key, !AutoNfc.feature(this, key)); renderAuto(); render()
+                }
+            }.apply { minimumHeight = 34.dp }
+            row.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 10.dp })
+            autoBody.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
+            autoParts += Triple(key, row, pill)
+            if (key == AutoNfc.HOTSPOT) autoBody.addView(fastHotspotRow(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp; leftMargin = 14.dp })
+        }
         val autoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
-        autoRow.addView(smallPill("Auto mode setup") { startActivity(Intent(this, SetupActivity::class.java)) }, rowPillParams(first = true))
-        auto.addView(autoRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
+        autoRow.addView(smallPill("Autopilot setup") { startActivity(Intent(this, SetupActivity::class.java)) }, rowPillParams(first = true))
+        // skins that stop apps starting after a restart: their own page, one tap away
+        if (Skin.needsAutostart()) autoRow.addView(smallPill("Autostart") { Nav.autostart(this) }, rowPillParams(first = false))
+        autoBody.addView(autoRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
+        auto.addView(autoBody)
+        makeCollapsible("settings_autopilot", auto, listOf(autoHead, autoText), autoChevron, autoBody, defaultOpen = false)
         setPage.addView(auto, cardParams().apply { topMargin = 100.dp })
 
         fun onOff(v: Boolean) = if (v) t("On") else t("Off")
@@ -2151,7 +3136,7 @@ class MainActivity : Activity() {
         // ---- appearance
         val appearance = card()
         val themeHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        themeHead.addView(sectionTitle("Appearance"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        themeHead.addView(settingsCardTitle("Appearance"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val modeNames = arrayOf(t("Light"), t("Follows the system"), t("Dark"))
         val themeVal = label(modeNames[Look.themeMode(this)], 13f, p.sub)
         themeHead.addView(themeVal)
@@ -2180,7 +3165,9 @@ class MainActivity : Activity() {
 
         // ---- sharing
         val sharingCard = card()
-        sharingCard.addView(sectionTitle("Sharing"))
+        sharingCard.addView(settingsCardTitle("Sharing"))
+        sharingCard.addView(settingRow(t("Device name"), { DeviceNamePref.effective(this) }) { askDeviceName() },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
         sharingCard.addView(settingRow(t("Stop sharing when idle"), { idleName(Idle.minutes(this)) }) {
             ui.choose(t("Stop sharing when idle"), Idle.CHOICES.map { idleName(it) }, Idle.CHOICES.indexOf(Idle.minutes(this))) { i ->
                 Idle.set(this, Idle.CHOICES[i]); render()
@@ -2213,6 +3200,14 @@ class MainActivity : Activity() {
         sharingCard.addView(label("Uses local-ip.sh so Safari can save multiple photos straight to Photos. Turn off to stay 100% offline.", 12.5f, p.sub).apply {
             setPadding(2.dp, 6.dp, 0, 0); setLineSpacing(0f, 1.12f)
         })
+        sharingCard.addView(settingRow(t("Paired devices can wake AstraDrop"), { onOff(WakePref.on(this)) }) {
+            ui.choose(t("Paired devices can wake AstraDrop"), listOf(t("On"), t("Off")), if (WakePref.on(this)) 0 else 1) { i ->
+                WakePref.set(this, i == 0); render()
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
+        sharingCard.addView(label("While sharing is off, a paired iPhone or computer on the same Wi-Fi can ask to send you files. Keeps a small helper running, which uses a little battery. Needs HTTPS for Photos.", 12.5f, p.sub).apply {
+            setPadding(2.dp, 6.dp, 0, 0); setLineSpacing(0f, 1.12f)
+        })
         sharingCard.addView(settingRow(t("Background reliability"), {
             val pm = getSystemService(android.os.PowerManager::class.java)
             if (pm.isIgnoringBatteryOptimizations(packageName)) t("Unrestricted") else t("Restricted")
@@ -2221,7 +3216,7 @@ class MainActivity : Activity() {
 
         // ---- media & files
         val mediaCard = card()
-        mediaCard.addView(sectionTitle("Media & files"))
+        mediaCard.addView(settingsCardTitle("Media & files"))
         mediaCard.addView(settingRow(t("Photo compression"), { t(CompressPref.label(CompressPref.preset(this))) }) {
             ui.choose(
                 t("Photo compression"),
@@ -2261,7 +3256,7 @@ class MainActivity : Activity() {
 
         // ---- security
         val securityCard = card()
-        securityCard.addView(sectionTitle("Security"))
+        securityCard.addView(settingsCardTitle("Security"))
         securityCard.addView(settingRow(t("Ask before a device joins"), { onOff(Ask.on(this)) }) {
             ui.choose(t("Ask before a device joins"), listOf(t("On"), t("Off")), if (Ask.on(this)) 0 else 1) { i ->
                 Ask.set(this, i == 0); render()
@@ -2284,36 +3279,32 @@ class MainActivity : Activity() {
                 render()
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
-        val fBtn = smallPill("Forget trusted devices") {
-            Devices.forgetTrusted(this)
-            forgetTrustedBtn?.visibility = View.GONE
-            toast("Trusted devices forgotten")
-        }.also {
+        val fBtn = smallPill("Trusted devices") { showTrustedDevices() }.also {
             forgetTrustedBtn = it
             it.visibility = if (Devices.hasTrusted(this)) View.VISIBLE else View.GONE
+            settingRefresh += { it.visibility = if (Devices.hasTrusted(this)) View.VISIBLE else View.GONE }
         }
         securityCard.addView(fBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 10.dp })
         setPage.addView(securityCard, cardParams())
 
         // ---- help & about
         val helpCard = card()
-        helpCard.addView(sectionTitle("Help & about"))
+        helpCard.addView(settingsCardTitle("Help & about"))
         val helpFlow = FlowRow(this, 8.dp, 8.dp)
         helpFlow.addView(smallPill("Replay the tour") { startActivity(Intent(this, TourActivity::class.java)) })
-        helpFlow.addView(smallPill("Can't connect?") { showTroubleshooter() })
+        helpFlow.addView(smallPill("Check for updates") { checkUpdates(manual = true) })
         helpFlow.addView(smallPill("About & licenses") { showAbout() })
         helpCard.addView(helpFlow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
         setPage.addView(helpCard, cardParams())
 
-        // on its own glass pill so it reads over the wallpaper
-        sharePage.addView(FrameLayout(this).apply {
-            addView(label("Keep AstraDrop open while transferring. Swipe it away to stop sharing.", 12.5f, p.sub).apply {
-                gravity = Gravity.CENTER
-                maxWidth = (resources.displayMetrics.widthPixels - 40.dp).coerceAtLeast(200.dp)
-                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
-                background = glass(16.dp, level = 0)
-            }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 4.dp })
+        // for bug reports from other phones: one block to paste into a GitHub issue
+        setPage.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(smallPill("Report a problem") { reportProblem() })
+            addView(smallPill("Copy diagnostics") { copyDiagnostics() },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
         setPage.addView(label("AstraDrop $ver", 12f, p.sub).apply {
             gravity = Gravity.CENTER
@@ -2321,14 +3312,224 @@ class MainActivity : Activity() {
             setOnClickListener { showAbout() }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
 
-        // ---- sections: SolCube's bottom pill and its slide between pages
-        val pages = listOf(sharePage, setPage)
+        // ---- Android (Quick Share, foreground-only)
+        val qsHero = topCard()
+        val qsHeroRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val qsIconWrap = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            contentDescription = t("Quick Share")
+        }
+        val qsBg = View(this).apply {
+            elevation = if (isDark()) 4.dp.toFloat() else 5.dp.toFloat()
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height); o.alpha = 0.99f }
+            }
+            outlineAmbientShadowColor = if (isDark()) Color.argb(120, 0, 0, 0) else Color.argb(85, 30, 24, 18)
+            outlineSpotShadowColor = if (isDark()) Color.argb(230, 0, 0, 0) else Color.argb(185, 30, 24, 18)
+        }.also { qsIconBg = it }
+        val qsLogo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_quickshare)
+            scaleType = ImageView.ScaleType.CENTER
+            outlineProvider = null
+            elevation = 6.dp.toFloat()
+        }.also { qsIcon = it }
+        qsIconWrap.addView(qsBg, FrameLayout.LayoutParams(64.dp, 64.dp))
+        qsIconWrap.addView(qsLogo, FrameLayout.LayoutParams(64.dp, 64.dp))
+        qsHeroRow.addView(qsIconWrap, LinearLayout.LayoutParams(64.dp, 64.dp))
+
+        val qsHeroText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16.dp, 0, 0, 0)
+        }
+        qsHeroTitle = label("Quick Share", 21f, p.fg).apply { typeface = fontBold }
+        qsHeroSub = label("", 14.5f, p.sub).apply { setPadding(0, 3.dp, 0, 0); setLineSpacing(0f, 1.15f) }
+        qsHeroText.addView(qsHeroTitle)
+        qsHeroText.addView(qsHeroSub)
+        qsHeroRow.addView(qsHeroText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        qsHero.addView(qsHeroRow)
+
+        qsTransferBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }.also { qsHero.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp }) }
+        qsPermBtn = ui.button("Allow Nearby & Bluetooth", filled = true, size = 16f, radius = 26) {
+            requestPermissions(qsEngine.requiredPermissions(), REQ_QS_PERMS)
+        }.apply {
+            minimumHeight = 50.dp
+            setPadding(20.dp, 12.dp, 20.dp, 12.dp)
+            visibility = View.GONE
+        }.also { qsHero.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp }) }
+        qsPrimaryBtn = ui.button("Start Quick Share", filled = true, size = 17f, radius = 28) {
+            if (qsUserStopped) toggleQuickShare()
+        }.apply {
+            minimumHeight = 54.dp
+            setPadding(24.dp, 12.dp, 24.dp, 12.dp)
+            visibility = View.GONE
+        }.also { qsHero.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 18.dp }) }
+
+        val qsWays = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val wifiQsTile = WayTile(Glyph.WIFI, "Wi-Fi") { onQsWifiTile() }.also {
+            qsWifiTile = it
+            it.setOnLongClickListener { Nav.wifi(this); true }
+        }
+        val btQsTile = WayTile(Glyph.BLUETOOTH, "Bluetooth") { onQsBluetoothTile() }.also {
+            qsBtTile = it
+            it.setOnLongClickListener {
+                runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                true
+            }
+        }
+        qsWays.addView(wifiQsTile, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        qsWays.addView(btQsTile, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { leftMargin = 10.dp })
+        qsHero.addView(qsWays, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 18.dp })
+
+        val qsActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }.also { qsActionsBox = it }
+        val qToggle = smallPill("Stop Quick Share") { toggleQuickShare() }.apply {
+            maxLines = 1
+            setPadding(8.dp, 7.dp, 8.dp, 7.dp)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            setTextColor(p.onAccent)
+            background = accentGradient(16.dp)
+            foreground = ripple(null, 16.dp)
+        }.also { qsToggleBtn = it }
+        qsActions.addView(qToggle, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val qAccept = smallPill("Accept all for 10 min") { toggleQsAcceptAll() }.apply {
+            maxLines = 1
+            setPadding(8.dp, 7.dp, 8.dp, 7.dp)
+            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }.also { qsAcceptBtn = it }
+        qsActions.addView(qAccept, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = 8.dp })
+        qsHero.addView(qsActions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
+
+        androidTop.addView(qsHero, cardParams().apply { topMargin = 100.dp })
+        listOf(qsHero, qsHeroRow, qsHeroText, qsWays, wifiQsTile, btQsTile, qsActions, androidTop).forEach { smoothLayout(it) }
+
+        val qsPeersCard = card().also { qsPeersCardView = it }
+        val peersHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        peersHead.addView(sectionTitle("Nearby devices"), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        peersHead.addView(
+            smallPill("Refresh") { qsEngine.refreshPeers() },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp },
+        )
+        qsPeersCard.addView(peersHead)
+        qsPeersBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }.also { qsPeersCard.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp }) }
+        qsPeersHint = label(
+            "Looking for Android & Windows Quick Share devices on the same Wi-Fi. Make sure Quick Share is open or visible to Everyone on the other device.",
+            14f,
+            p.sub,
+        ).apply {
+            setPadding(0, 8.dp, 0, 0)
+            setLineSpacing(0f, 1.15f)
+        }.also { qsPeersCard.addView(it) }
+        qsPeersCard.addView(
+            smallPill("No Quick Share? Use iPhone / Web") { showTab(0) },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 14.dp },
+        )
+        val qsPeersDark = isDark()
+        val qsPeersVeil = GradientDrawable().apply {
+            cornerRadius = 24.dp * ROUND
+            setColor(if (qsPeersDark) Color.argb(125, 10, 8, 6) else Color.argb(135, 246, 241, 234))
+        }
+        val qsPeersScrimOverlay = View(this).apply {
+            background = qsPeersVeil
+            isClickable = true
+            isFocusable = true
+            visibility = View.GONE
+        }.also { qsPeersScrim = it }
+        val qsPeersWrap = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(qsPeersCard, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(qsPeersScrimOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        androidTop.addView(qsPeersWrap, cardParams())
+
+        val androidFooter = FrameLayout(this).apply {
+            addView(label("Foreground only · Quick Share stays active while this screen is open.", 12.5f, p.sub).apply {
+                gravity = Gravity.CENTER
+                maxWidth = (resources.displayMetrics.widthPixels - 40.dp).coerceAtLeast(200.dp)
+                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
+                background = glass(16.dp, level = 0)
+            }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        }
+        androidBottom.addView(androidFooter, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 4.dp })
+
+        // ---- one page for iPhone, Android and Settings: each place on it holds each tab's card
+        // (TabSlot), and a switch springs every place from one tab's card to the other's
+        val dens = resources.displayMetrics.density
+        fun pane(top: Boolean) = LiquidGlass(24.dp.toFloat(), isDark(), dens, level = 0,
+            topRadius = if (top) 36.dp.toFloat() else 24.dp.toFloat())
+        val setKids = (0 until setPage.childCount).map { setPage.getChildAt(it) }
+        val reportRow = setKids[setKids.indexOf(helpCard) + 1]
+        val versionLabel = setKids[setKids.indexOf(helpCard) + 2]
+        val slots = listOf(
+            TabSlot(this, pane(true)).apply {
+                hold(hero, 0); hold(qsHero, 1); hold(auto, 2)
+                // the big button and the two tiles stay put and only change their words and colours
+                qsPrimaryBtn?.let { morph(primaryBtn, it) }
+                qsIconBg?.let { morph(iconBg, it) }
+                morph(tapWay, wifiQsTile)
+                morph(scanWay, btQsTile)
+            },
+            TabSlot(this, pane(false)).apply { hold(net, 0); hold(qsPeersWrap, 1); hold(appearance, 2) },
+            TabSlot(this, pane(false)).apply { hold(send, 0, 1); hold(sharingCard, 2) },
+            TabSlot(this, pane(false)).apply { hold(recv, 0, 1); hold(mediaCard, 2) },
+            TabSlot(this, pane(false)).apply { hold(computerCard, 0); hold(securityCard, 2) },
+            TabSlot(this, pane(false)).apply { hold(helpCard, 2) },
+            TabSlot(this, null).apply { hold(cantConnectRow, 0); hold(reportRow, 2) },
+            TabSlot(this, null).apply { hold(shareFooter, 0); hold(androidFooter, 1); hold(versionLabel, 2) },
+        )
+        // while a switch glides, the page is already as tall as it will end up: a fling never stops at a
+        // bottom that is still on its way down
+        val page = object : LinearLayout(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, h)
+                val goal = paddingTop + paddingBottom + slots.sumOf { it.goalHeight().toDouble() }.toFloat()
+                if (goal > measuredHeight) setMeasuredDimension(measuredWidth, kotlin.math.ceil(goal).toInt())
+            }
+        }.apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        slots.forEach { page.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        root.removeAllViews()
+        root.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // the top place: when it changes height while scrolled out of sight above, keep what's on screen
+        // where it is (and its cards' inner animations rest meanwhile, see applySmooth)
+        heroCard = slots[0]
+        slots[0].addOnLayoutChangeListener { v, _, t, _, b, _, ot, _, ob ->
+            val dh = (b - t) - (ob - ot)
+            if (dh == 0 || ob <= ot) return@addOnLayoutChangeListener
+            val at = IntArray(2).also { v.getLocationInWindow(it) }
+            if (at[1] + (b - t) <= 0) scrollView.scrollBy(0, dh)
+        }
         val tabs = listOf(
-            BottomTab("share", t("Share"), BottomNavPill.ICON_SHARE),
+            BottomTab("iphone", t("iPhone"), BottomNavPill.ICON_SHARE),
+            BottomTab("android", t("Android"), BottomNavPill.ICON_ANDROID),
             BottomTab("settings", t("Settings"), BottomNavPill.ICON_SETTINGS),
         )
-        activeTab = getSharedPreferences("ui", MODE_PRIVATE).getInt("tab", 0).coerceIn(0, pages.lastIndex)
-        pages.forEachIndexed { i, v -> v.visibility = if (i == activeTab) View.VISIBLE else View.GONE }
+        activeTab = getSharedPreferences("ui", MODE_PRIVATE).getInt("tab", 0).coerceIn(0, tabs.lastIndex)
+        slots.forEach { it.aim(activeTab, false) }
         val pill = BottomNavPill(this, p, fontMedium, isDark()).also { navPill = it }
         val selBar = FloatingGlassBar(this, isDark()).also { selectFloatingBar = it }.apply {
             visibility = View.GONE
@@ -2377,81 +3578,28 @@ class MainActivity : Activity() {
             addView(flow, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // over the bottom pill, which stays (switching sections ends the selection)
-        val aboveNav = 54.dp + 10.dp
+        val aboveNav = 56.dp + 10.dp
         val selBarLp = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             leftMargin = 12.dp
             rightMargin = 12.dp
             bottomMargin = 14.dp + aboveNav
         }
-        var tabAnim: ValueAnimator? = null
-        val tabInterp = android.view.animation.PathInterpolator(0.16f, 1f, 0.30f, 1f)
-        fun resetPage(v: View) { v.translationX = 0f; v.alpha = 1f; v.scaleX = 1f; v.scaleY = 1f }
-
+        // ---- the switch: every place springs from the old tab's card to the new one's; one scroll
+        slots.forEach { it.onFrame = { pill.invalidateBackdrop(); selBar.invalidateBackdrop() } }
         fun selectTab(newIdx: Int, animate: Boolean = true) {
-            val target = newIdx.coerceIn(0, pages.lastIndex)
+            val target = newIdx.coerceIn(0, tabs.lastIndex)
             if (target == activeTab) return
-            if (target != 0 && compressSelecting) setCompressSelecting(false)
-            val oldIdx = activeTab
-            pageScrollY[oldIdx] = scrollView.scrollY
+            if (compressSelecting) setCompressSelecting(false)
             activeTab = target
             getSharedPreferences("ui", MODE_PRIVATE).edit().putInt("tab", target).apply()
-            tabAnim?.cancel()
-            tabAnim = null
-            pages.forEach { it.animate().cancel() }
-            val outPage = pages[oldIdx]
-            val inPage = pages[target]
-            inPage.visibility = View.VISIBLE
-            if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
-                outPage.visibility = View.GONE
-                resetPage(outPage); resetPage(inPage)
-            } else {
-                // the old page slides out under the new one (both laid over each other meanwhile)
-                val dir = if (target > oldIdx) 1f else -1f
-                val travel = 48.dp.toFloat()
-                outPage.visibility = View.VISIBLE
-                var cancelled = false
-                tabAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = 440L
-                    interpolator = tabInterp
-                    addUpdateListener { a ->
-                        val f = a.animatedValue as Float
-                        inPage.translationX = dir * travel * (1f - f)
-                        inPage.alpha = f
-                        val inScale = 0.97f + 0.03f * f
-                        inPage.scaleX = inScale; inPage.scaleY = inScale
-                        val outF = (f * 1.15f).coerceIn(0f, 1f)
-                        outPage.translationX = -dir * travel * 0.7f * outF
-                        outPage.alpha = 1f - outF
-                        val outScale = 1f - 0.03f * outF
-                        outPage.scaleX = outScale; outPage.scaleY = outScale
-                        pill.invalidateBackdrop()
-                        selBar.invalidateBackdrop()
-                    }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                        override fun onAnimationEnd(animation: android.animation.Animator) {
-                            if (!cancelled) {
-                                outPage.visibility = View.GONE
-                                resetPage(outPage); resetPage(inPage)
-                                tabAnim = null
-                                pill.invalidateBackdrop()
-                                selBar.invalidateBackdrop()
-                            }
-                        }
-                    })
-                    start()
-                }
-            }
-            scrollView.post {
-                scrollView.scrollTo(0, pageScrollY[target])
-                pill.invalidateBackdrop()
-                selBar.invalidateBackdrop()
-            }
+            renderAndroidTab()
+            val animOn = animate && ValueAnimator.areAnimatorsEnabled()
+            slots.forEach { it.aim(target, animOn) }
         }
         pill.bind(tabs, activeTab) { idx -> selectTab(idx) }
         val pillW = pill.preferredWidth(resources.displayMetrics.widthPixels - 32.dp)
-        val pillLp = FrameLayout.LayoutParams(pillW, 54.dp).apply {
+        val pillLp = FrameLayout.LayoutParams(pillW, 56.dp).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             bottomMargin = 14.dp
         }
@@ -2461,10 +3609,10 @@ class MainActivity : Activity() {
         val screen = pinnedBackdropLayout(
             titleView = title,
             body = root,
-            titleLeftPx = 22.dp,
+            titleLeftPx = 22.dp + Look.sideExtra(this),
             titleTopPx = 28.dp,
             titleBottomGapPx = 22.dp,
-            bodySidePadPx = 16.dp,
+            bodySidePadPx = 16.dp + Look.sideExtra(this),
             bodyBottomPadPx = 110.dp,
             blurBelowTitlePx = 12.dp,
             fadeBelowTitlePx = 0,
@@ -2474,7 +3622,7 @@ class MainActivity : Activity() {
             container = SwipeTabFrame(
                 canSwipeAt = { ev -> !compressSelecting && (pill.height == 0 || ev.y < pill.top) },
                 onSwipe = { delta ->
-                    val next = (activeTab + delta).coerceIn(0, pages.lastIndex)
+                    val next = (activeTab + delta).coerceIn(0, tabs.lastIndex)
                     if (next != activeTab) { selectTab(next); pill.select(next) }
                 },
             ),
@@ -2536,7 +3684,20 @@ class MainActivity : Activity() {
 
     // ================================================================== way & network tiles
 
-    private enum class Glyph { TAP, QR, WIFI, HOTSPOT }
+    private enum class Glyph { TAP, QR, WIFI, HOTSPOT, BLUETOOTH, PUSH, TABLET, COMPUTER, LAPTOP }
+
+    private fun isComputer(peer: PushPeers.Peer) =
+        peer.pc || peer.kind in setOf("Mac", "Windows PC", "Linux PC", "Chromebook")
+
+    /** A paired device's icon: a tablet, a laptop or other computer, or (the rest pair from iPhones) an iPhone. */
+    private fun peerGlyph(peer: PushPeers.Peer): Glyph {
+        val kind = peer.kind.ifEmpty { if (peer.name.startsWith("iPad")) "iPad" else "" }
+        return when {
+            kind == "iPad" -> Glyph.TABLET
+            isComputer(peer) -> if (peer.laptop) Glyph.LAPTOP else Glyph.COMPUTER
+            else -> Glyph.PUSH
+        }
+    }
 
     /** Small line icons drawn in code, in the tile's text colour. */
     private inner class GlyphView(private val g: Glyph) : View(this) {
@@ -2547,6 +3708,7 @@ class MainActivity : Activity() {
             strokeWidth = 2.dp.toFloat()
         }
         private val r = android.graphics.RectF()
+        private val path = android.graphics.Path()
         var color = p.fg
             set(v) { field = v; invalidate() }
 
@@ -2601,6 +3763,59 @@ class MainActivity : Activity() {
                     paint.style = android.graphics.Paint.Style.FILL
                     c.drawCircle(cx, cy, 2.5f * resources.displayMetrics.density, paint)
                 }
+                Glyph.PUSH -> {
+                    // an iPhone: no home bar, the Dynamic Island at the top
+                    val w = s * 0.46f
+                    val h = s * 0.84f
+                    r.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                    c.drawRoundRect(r, s * 0.13f, s * 0.13f, paint)
+                    paint.style = android.graphics.Paint.Style.FILL
+                    val iw = s * 0.22f
+                    val ih = s * 0.095f
+                    val iy = r.top + s * 0.09f
+                    r.set(cx - iw / 2, iy, cx + iw / 2, iy + ih)
+                    c.drawRoundRect(r, ih / 2, ih / 2, paint)
+                }
+                Glyph.TABLET -> {
+                    // an iPad or other tablet: wider, thin even bezel, a camera dot
+                    val w = s * 0.68f
+                    val h = s * 0.86f
+                    r.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+                    c.drawRoundRect(r, s * 0.09f, s * 0.09f, paint)
+                    paint.style = android.graphics.Paint.Style.FILL
+                    c.drawCircle(cx, r.top + s * 0.08f, s * 0.035f, paint)
+                }
+                Glyph.COMPUTER -> {
+                    // any computer (PC, Mac, laptop): a screen on a stand
+                    val w = s * 0.8f
+                    val h = s * 0.54f
+                    r.set(cx - w / 2, cy - h / 2 - s * 0.12f, cx + w / 2, cy + h / 2 - s * 0.12f)
+                    c.drawRoundRect(r, s * 0.07f, s * 0.07f, paint)
+                    c.drawLine(cx, r.bottom, cx, r.bottom + s * 0.16f, paint)
+                    c.drawLine(cx - s * 0.2f, r.bottom + s * 0.16f, cx + s * 0.2f, r.bottom + s * 0.16f, paint)
+                }
+                Glyph.LAPTOP -> {
+                    // a laptop or MacBook: an open lid over a wider base
+                    val w = s * 0.68f
+                    val h = s * 0.46f
+                    r.set(cx - w / 2, cy - h / 2 - s * 0.08f, cx + w / 2, cy + h / 2 - s * 0.08f)
+                    c.drawRoundRect(r, s * 0.06f, s * 0.06f, paint)
+                    val by = r.bottom + s * 0.13f
+                    c.drawLine(cx - s * 0.45f, by, cx + s * 0.45f, by, paint)
+                }
+                Glyph.BLUETOOTH -> {
+                    val dx = s * 0.24f
+                    val dyTop = s * 0.38f
+                    val dyMid = s * 0.19f
+                    path.reset()
+                    path.moveTo(cx - dx, cy - dyMid)
+                    path.lineTo(cx + dx, cy + dyMid)
+                    path.lineTo(cx, cy + dyTop)
+                    path.lineTo(cx, cy - dyTop)
+                    path.lineTo(cx + dx, cy - dyMid)
+                    path.lineTo(cx - dx, cy + dyMid)
+                    c.drawPath(path, paint)
+                }
             }
         }
     }
@@ -2621,7 +3836,22 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
             addView(glyph, LayoutParams(26.dp, 26.dp))
-            addView(label(tileName, 15.5f, p.fg, bold = true).apply { maxLines = 2 }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 6.dp })
+            // one line: a long name ("Computer" in three narrow tiles) shrinks rather than breaking mid-word
+            addView(label(tileName, 15.5f, p.fg, bold = true).apply {
+                maxLines = 1
+                addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+                    val tv = v as TextView
+                    val room = (r - l - tv.paddingLeft - tv.paddingRight).toFloat()
+                    if (room <= 0f) return@addOnLayoutChangeListener
+                    var sp = 15.5f
+                    tv.paint.textSize = sp * resources.displayMetrics.scaledDensity
+                    while (sp > 11f && tv.paint.measureText(tv.text.toString()) > room) {
+                        sp -= 0.5f
+                        tv.paint.textSize = sp * resources.displayMetrics.scaledDensity
+                    }
+                    if (kotlin.math.abs(tv.textSize / resources.displayMetrics.scaledDensity - sp) > 0.01f) tv.post { tv.textSize = sp }
+                }
+            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 6.dp })
             addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 1.dp })
             foreground = ripple(null, 18.dp)
             setOnClickListener { onClick() }
@@ -2745,19 +3975,71 @@ class MainActivity : Activity() {
         }
     }
 
-    // ================================================================== Auto mode
+    // ================================================================== Autopilot
+
+    /** Fast hotspot (beta), under Auto hotspot: its own switch, and a confirmation before it goes on. */
+    private fun fastHotspotRow(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label("Fast hotspot", 15f, p.fg, bold = true))
+        head.addView(label("BETA", 10.5f, p.link, bold = true).apply {
+            letterSpacing = 0.08f
+            setPadding(8.dp, 3.dp, 8.dp, 3.dp)
+            background = rounded(alpha(p.link, 0.14f), 10.dp)
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+        col.addView(head)
+        col.addView(label("Keeps the hotspot on fast 5 GHz on phones that would put it on 2.4 GHz while on Wi-Fi.", 12.5f, p.sub).apply {
+            setPadding(0, 3.dp, 0, 0); setLineSpacing(0f, 1.12f)
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val pill = smallPill("") {
+            if (!AutoNfc.hotspotAuto(this)) return@smallPill
+            if (AutoNfc.feature(this, AutoNfc.FAST5)) { AutoNfc.setFeature(this, AutoNfc.FAST5, false); renderAuto(); return@smallPill }
+            ui.dialog(t("Turn on Fast hotspot?"),
+                t("Some phones put their hotspot on 2.4 GHz while on Wi-Fi, which is several times slower than 5 GHz. When that happens, AstraDrop restarts it on 5 GHz with Wi-Fi briefly off.\n\n•  This phone's Wi-Fi goes off for about 5 seconds then: downloads and VPNs pause or reconnect.\n•  Old devices with 2.4 GHz-only Wi-Fi can't join the hotspot.\n•  Your hotspot's band setting changes while it runs, then goes back.\n\nBeta: tested on few phones so far."),
+                positive = "Turn on", negative = "Cancel",
+                onPositive = { AutoNfc.setFeature(this, AutoNfc.FAST5, true); renderAuto() })
+        }.apply { minimumHeight = 34.dp }
+        row.addView(pill, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 10.dp })
+        fastRow = row to pill
+        return row
+    }
+
+    /** An Autopilot part's switch: gold and glowing when on, plain glass when off. */
+    private fun glowPill(pill: TextView, on: Boolean) {
+        val s = if (on) t("On") else t("Off")
+        if (pill.text.toString() != s) pill.text = s
+        if (pill.tag == on) return
+        pill.tag = on
+        pill.setTextColor(if (on) p.onAccent else p.link)
+        // the halo is drawn outside the pill, so the ripple goes on top instead of wrapping it
+        if (on) { pill.background = ui.gold(16.dp); pill.foreground = ui.ripple(16.dp) }
+        else { pill.background = ripple(glass(16.dp), 16.dp); pill.foreground = null }
+    }
 
     private fun renderAuto() {
         if (!::autoBtn.isInitialized) return
         val setUp = AutoNfc.setUp(this)
         val on = setUp && AutoNfc.enabled(this)
-        autoText.text = if (setUp) t("NFC turns on when you open AstraDrop and off when you close it. Tap Hotspot to turn on your hotspot.")
-            else t("NFC turns on when you open AstraDrop and off when you close it, and Hotspot turns on your hotspot. One-time setup, about 2 minutes.")
+        fastRow?.let { (row, pill) ->
+            val usable = on && AutoNfc.feature(this, AutoNfc.HOTSPOT)
+            row.alpha = if (usable) 1f else 0.55f
+            pill.visibility = if (usable) View.VISIBLE else View.GONE
+            glowPill(pill, AutoNfc.feature(this, AutoNfc.FAST5))
+        }
+        autoText.text = if (setUp) t("Powered by SolEngine. Less tapping, fewer questions.")
+            else t("Powered by SolEngine. Less tapping, fewer questions. One-time setup, about 2 minutes.")
+        for ((key, row, pill) in autoParts) {
+            row.alpha = if (on) 1f else 0.55f
+            pill.visibility = if (on) View.VISIBLE else View.GONE
+            glowPill(pill, AutoNfc.feature(this, key))
+        }
         val key = if (!setUp) "setup" else if (on) "on" else "off"
         if (autoBtn.tag != key) {
             autoBtn.tag = key
-            autoBtn.text = when (key) { "setup" -> t("Set up"); "on" -> t("On"); else -> t("Off") }
-            ui.setFilled(autoBtn, key != "off", radius = 20)
+            autoBtn.text = when (key) { "setup" -> t("Set up"); "on" -> t("Disable"); else -> t("Enable") }
+            ui.setFilled(autoBtn, key != "on", radius = 20)
         }
         val note = if (!on) "" else when (AutoNfc.lastStart) {
             Engine.Start.NO_WIFI -> "Starts the next time this phone is on Wi-Fi (Android only allows it there). Until then, tap Tap to turn on NFC yourself."
@@ -2815,9 +4097,31 @@ class MainActivity : Activity() {
             })
     }
 
+    private fun askDeviceName() {
+        val box = field(DeviceNamePref.effective(this)).apply { setText(DeviceNamePref.custom(this@MainActivity)) }
+        ui.dialog(
+            t("Device name"),
+            t("Shown to nearby Quick Share devices. Leave empty to use your phone's default name."),
+            content = box,
+            positive = "Save",
+            negative = "Reset",
+            onPositive = {
+                DeviceNamePref.set(this, box.text.toString())
+                qsEngine.onDeviceNameChanged()
+                render()
+            },
+            onNegative = {
+                DeviceNamePref.set(this, "")
+                qsEngine.onDeviceNameChanged()
+                render()
+            },
+        )
+    }
+
     private fun askAccessPin() {
         val box = field(t("4–8 digits (empty = off)")).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            typeface = fontRegular
             setText(PinPref.pin(this@MainActivity))
         }
         ui.dialog(t("Access PIN"), t("Enter a 4–8 digit PIN, or leave empty to turn it off."),
@@ -2841,6 +4145,177 @@ class MainActivity : Activity() {
             "• Conscrypt — Apache License 2.0\n" +
             "• libadb-android — GPL-3.0 / Apache License 2.0"
         ui.dialog(t("About AstraDrop"), msg, positive = "Close")
+    }
+
+    private fun copyDiagnostics() {
+        Thread({
+            val text = runCatching { Diagnostics.collect(this) }.getOrElse { "Diagnostics failed: $it" }
+            main.post {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("AstraDrop diagnostics", text))
+                toast("Diagnostics copied. Paste them into your report on GitHub.")
+            }
+        }, "diagnostics").start()
+    }
+
+    // ================================================================== updates (GitHub releases)
+
+    private var updateDlg: android.app.Dialog? = null
+
+    /** On open: a newer release pops up once by itself; [manual] (About) always answers. */
+    private fun checkUpdates(manual: Boolean) {
+        Thread({
+            val r = Updates.check(this, force = manual)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                when {
+                    r != null -> if (manual || Updates.firstShow(this, r)) showUpdate(r)
+                    manual && Updates.lastFailed -> ui.dialog(t("Updates"), t("Couldn't reach GitHub. Try again later."), positive = "Close")
+                    manual -> ui.dialog(t("Updates"), t("AstraDrop %s is the latest version.").format(Updates.current(this)), positive = "Close")
+                }
+            }
+        }, "updates").start()
+    }
+
+    /**
+     * After an update: that version's release notes, once. A fresh install gets the tour instead.
+     * No notes yet (offline, or no release for this build): asks again next time.
+     */
+    private fun maybeWhatsNew() {
+        val p = getSharedPreferences("updates", MODE_PRIVATE)
+        val cur = Updates.current(this)
+        val seen = p.getString("whats_new_seen", null)
+        if (seen == cur) return
+        val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        if (seen == null && info != null && info.firstInstallTime == info.lastUpdateTime) {
+            p.edit().putString("whats_new_seen", cur).apply()
+            return
+        }
+        Thread({
+            val notes = Updates.notesFor(cur) ?: return@Thread
+            main.post {
+                if (isFinishing || isDestroyed || updateDlg?.isShowing == true) return@post
+                p.edit().putString("whats_new_seen", cur).apply()
+                val text = Updates.plain(notes)
+                if (text.isEmpty()) return@post
+                updateDlg = ui.dialog(t("What's new in %s").format(cur), text, positive = "Got it")
+            }
+        }, "whats-new").start()
+    }
+
+    /** Diagnostics on the clipboard, then a new GitHub issue to paste them into. */
+    private fun reportProblem() {
+        Thread({
+            val text = runCatching { Diagnostics.collect(this) }.getOrElse { "Diagnostics failed: $it" }
+            main.post {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("AstraDrop diagnostics", text))
+                toast("Diagnostics copied. Paste them into the report.")
+                val body = "**What happened?**\n\n\n**What did you expect?**\n\n\n**Diagnostics** (AstraDrop copied them for you: paste here)\n\n"
+                val url = "https://github.com/HerrKaizer/AstraDrop/issues/new?body=" + android.net.Uri.encode(body)
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+            }
+        }, "report").start()
+    }
+
+    private fun showUpdate(r: Updates.Release) {
+        if (updateDlg?.isShowing == true) return
+        Updates.cancelNotification(this)
+        val notes = Updates.plain(r.notes).ifEmpty { t("No release notes.") }
+        if (r.apkUrl == null) {
+            updateDlg = ui.dialog(t("Update available: %s").format(r.version),
+                t("You have %s.").format(Updates.current(this)) + "\n\n" + notes + "\n\n" +
+                    t("Install the new APK over this one. Your files and settings stay."),
+                positive = "Open GitHub", negative = "Later", onPositive = { Updates.openReleases(this) })
+            return
+        }
+        updateDlg = ui.dialog(t("Update available: %s").format(r.version),
+            t("You have %s.").format(Updates.current(this)) + "\n\n" + notes + "\n\n" +
+                t("AstraDrop downloads it and Android asks you to install it. Your files and settings stay."),
+            positive = "Update now", negative = "Later", onPositive = { downloadUpdate(r) })
+    }
+
+    /** Downloads the release's APK with a progress bar, then opens Android's install screen. */
+    private fun downloadUpdate(r: Updates.Release) {
+        if (Updates.downloading) return
+        Updates.cancelNotification(this)
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(p.link)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(alpha(p.fg, 0.18f))
+        }
+        val status = label("Starting…", 13.5f, p.sub)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 8.dp })
+        }
+        val dlg = ui.dialog(t("Downloading AstraDrop %s").format(r.version), content = box,
+            negative = "Cancel", onNegative = { Updates.cancelDownload() })
+        dlg.setCancelable(false)
+        Thread({
+            val (apk, fail) = Updates.download(this, r) { done, total ->
+                main.post {
+                    if (total > 0) bar.progress = (done * 1000 / total).toInt().coerceIn(0, 1000)
+                    status.text = if (total > 0) "%.1f / %.1f MB".format(done / 1e6, total / 1e6) else "%.1f MB".format(done / 1e6)
+                }
+            }
+            main.post {
+                runCatching { dlg.dismiss() }
+                if (isFinishing || isDestroyed) return@post
+                when {
+                    apk != null -> if (!Updates.install(this, apk)) updateFailed(t("Couldn't open the installer."))
+                    fail == Updates.Fail.CANCELLED -> {}
+                    fail == Updates.Fail.CORRUPT -> updateFailed(t("The download was damaged. Try again."))
+                    fail == Updates.Fail.WRONG_APP -> updateFailed(t("That file isn't a newer AstraDrop."))
+                    else -> updateFailed(t("Couldn't download the update. Check your internet connection."))
+                }
+            }
+        }, "update-download").start()
+    }
+
+    /** Settings → Security → Trusted devices: each remembered phone/browser and Quick Share sender, forgettable one by one. */
+    private fun showTrustedDevices() {
+        fun refreshBtn() { forgetTrustedBtn?.visibility = if (Devices.hasTrusted(this)) View.VISIBLE else View.GONE }
+        val entries = Devices.trustedEntries(this)
+        if (entries.isEmpty()) { refreshBtn(); return }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val dlg = ui.dialog(t("Trusted devices"), content = box, positive = "Done", negative = "Forget all", onNegative = {
+            Devices.forgetTrusted(this)
+            refreshBtn()
+            toast("Trusted devices forgotten")
+        })
+        entries.forEachIndexed { i, e ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = e.label
+                textSize = 15f
+                setTextColor(p.fg)
+                typeface = fontMedium
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            col.addView(label(when {
+                e.push -> "Gets a notification when you send"
+                else -> "Joins the iPhone page without a tap"
+            }, 12.5f, p.sub))
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            row.addView(smallPill("Forget") {
+                Devices.forgetOne(this, e)
+                box.removeView(row)
+                refreshBtn()
+                if (box.childCount == 0) dlg.dismiss()
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 10.dp })
+            box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (i > 0) topMargin = 12.dp })
+        }
+    }
+
+    private fun updateFailed(msg: String) {
+        ui.dialog(t("Updates"), msg, positive = "Open GitHub", negative = "Close", onPositive = { Updates.openReleases(this) })
     }
 
     // ================================================================== pinned title (from SolCube)
@@ -3249,7 +4724,7 @@ class MainActivity : Activity() {
     ): View {
         val tile = SquareFrame(this).apply {
             background = GradientDrawable().apply {
-                cornerRadius = 14.dp.toFloat()
+                cornerRadius = 14.dp * ROUND
                 setColor(p.tile)
                 setStroke(if (selected) 2.dp else 1.dp, if (selected) p.link else p.stroke)
             }
@@ -3323,7 +4798,7 @@ class MainActivity : Activity() {
     private fun addTile(what: String, onClick: (View) -> Unit): View {
         val tile = SquareFrame(this).apply {
             background = GradientDrawable().apply {
-                cornerRadius = 14.dp.toFloat()
+                cornerRadius = 14.dp * ROUND
                 setStroke(2.dp, alpha(p.link, 0.6f), 6.dp.toFloat(), 4.dp.toFloat())
                 setColor(p.tile)
             }
@@ -3347,6 +4822,10 @@ class MainActivity : Activity() {
         setPadding(18.dp, 18.dp, 18.dp, 18.dp)
     }
 
+    private fun topCard() = card().apply {
+        background = LiquidGlass(24.dp.toFloat(), isDark(), resources.displayMetrics.density, level = 0, topRadius = 36.dp.toFloat())
+    }
+
     /** Liquid glass pane (see LiquidGlass): [level] 0 on the wallpaper, 1 inside a card. Null tint = clear glass. */
     private fun glass(radius: Int, tint: Int? = null, level: Int = 1): Drawable =
         LiquidGlass(radius.toFloat(), isDark(), resources.displayMetrics.density, level = level, tint = tint)
@@ -3359,6 +4838,262 @@ class MainActivity : Activity() {
     private fun cardParams() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 12.dp }
 
     private fun sectionTitle(t: String) = label(t, 17f, p.fg, bold = true)
+
+    private fun settingsCardTitle(t: String) = label(t, 22f, p.fg, bold = true).apply {
+        typeface = fontBold
+        letterSpacing = -0.01f
+    }
+
+    private fun uiPrefs() = getSharedPreferences("ui", MODE_PRIVATE)
+
+    private inner class ChevronBadgeView(open: Boolean) : View(this) {
+        private var arrowAngle = if (open) 180f else 0f
+        private var rotAnim: ValueAnimator? = null
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2.dp.toFloat()
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+            color = alpha(p.fg, 0.8f)
+        }
+        private val path = android.graphics.Path()
+
+        init {
+            val dark = isDark()
+            val dens = resources.displayMetrics.density
+            background = ripple(
+                LiquidGlass(
+                    15.dp.toFloat(),
+                    dark,
+                    dens,
+                    level = 1,
+                    tint = if (dark) Color.argb(26, 255, 255, 255) else Color.argb(70, 255, 255, 255),
+                ),
+                15.dp,
+            )
+            elevation = if (dark) 4.dp.toFloat() else 5.dp.toFloat()
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) {
+                    o.setOval(0, 0, v.width, v.height)
+                    o.alpha = 0.99f
+                }
+            }
+            outlineAmbientShadowColor = if (dark) Color.argb(120, 0, 0, 0) else Color.argb(85, 30, 24, 18)
+            outlineSpotShadowColor = if (dark) Color.argb(230, 0, 0, 0) else Color.argb(185, 30, 24, 18)
+        }
+
+        fun setOpen(open: Boolean, animate: Boolean, duration: Long = 480L) {
+            rotAnim?.cancel()
+            val target = if (open) 180f else 0f
+            if (!animate || arrowAngle == target) {
+                arrowAngle = target
+                invalidate()
+                return
+            }
+            rotAnim = ValueAnimator.ofFloat(arrowAngle, target).apply {
+                this.duration = duration
+                interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+                addUpdateListener {
+                    arrowAngle = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val halfW = 5.5f * resources.displayMetrics.density
+            val halfH = 2.75f * resources.displayMetrics.density
+            path.reset()
+            path.moveTo(cx - halfW, cy - halfH)
+            path.lineTo(cx, cy + halfH)
+            path.lineTo(cx + halfW, cy - halfH)
+            canvas.save()
+            canvas.rotate(arrowAngle, cx, cy)
+            canvas.drawPath(path, paint)
+            canvas.restore()
+        }
+    }
+
+    private fun chevronBadge(open: Boolean) = ChevronBadgeView(open)
+
+    private fun makeCollapsible(
+        key: String,
+        card: LinearLayout,
+        headerClickTargets: List<View>,
+        chevron: ChevronBadgeView,
+        body: LinearLayout,
+        defaultOpen: Boolean = false,
+    ) {
+        var open = uiPrefs().getBoolean("open_$key", defaultOpen)
+        val restClipChildren = false
+        val restClipToPadding = false
+        val initLp = body.layoutParams as? LinearLayout.LayoutParams
+        val restTopMargin = initLp?.topMargin ?: 0
+        val restBottomMargin = initLp?.bottomMargin ?: 0
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        chevron.setOpen(open, animate = false)
+        var anim: ValueAnimator? = null
+        val interp = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+
+        val toggleOpen = View.OnClickListener {
+            open = !open
+            uiPrefs().edit().putBoolean("open_$key", open).apply()
+            anim?.cancel()
+            val dur = if (open) 480L else 420L
+            chevron.setOpen(open, animate = true, duration = dur)
+            val lp = (body.layoutParams as? LinearLayout.LayoutParams)
+                ?: LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { body.layoutParams = it }
+            val availW = (card.width - card.paddingLeft - card.paddingRight - lp.leftMargin - lp.rightMargin).coerceAtLeast(0)
+            if (availW <= 0) {
+                body.visibility = if (open) View.VISIBLE else View.GONE
+                lp.height = WRAP_CONTENT
+                lp.topMargin = restTopMargin
+                lp.bottomMargin = restBottomMargin
+                body.alpha = 1f
+                body.clipChildren = restClipChildren
+                body.clipToPadding = restClipToPadding
+                return@OnClickListener
+            }
+
+            fun restoreAndFinish(visible: Boolean) {
+                body.visibility = if (visible) View.VISIBLE else View.GONE
+                lp.height = WRAP_CONTENT
+                lp.topMargin = restTopMargin
+                lp.bottomMargin = restBottomMargin
+                body.alpha = 1f
+                body.clipChildren = restClipChildren
+                body.clipToPadding = restClipToPadding
+                body.requestLayout()
+                navPill?.invalidateBackdrop()
+                selectFloatingBar?.invalidateBackdrop()
+                anim = null
+            }
+
+            if (open) {
+                val startH = if (body.visibility == View.GONE) 0 else body.height
+                lp.height = WRAP_CONTENT
+                body.measure(
+                    View.MeasureSpec.makeMeasureSpec(availW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                val targetH = body.measuredHeight
+                if (targetH <= 0) {
+                    restoreAndFinish(visible = true)
+                    return@OnClickListener
+                }
+                body.clipChildren = true
+                body.clipToPadding = false
+                val startFrac = (startH.toFloat() / targetH).coerceIn(0f, 1f)
+                lp.height = startH
+                lp.topMargin = (restTopMargin * startFrac).toInt()
+                lp.bottomMargin = (restBottomMargin * startFrac).toInt()
+                body.alpha = startFrac
+                body.visibility = View.VISIBLE
+                body.requestLayout()
+
+                val sv = if (::scrollView.isInitialized) scrollView else null
+                var startScrollY = 0
+                var targetScrollY = 0
+                var autoScroll = false
+                var lastAutoY = 0
+                if (sv != null && sv.height > 0 && sv.childCount > 0) {
+                    val content = sv.getChildAt(0)
+                    var cardTop = 0
+                    var cur: View? = card
+                    while (cur != null && cur !== content) {
+                        cardTop += cur.top
+                        cur = cur.parent as? View
+                    }
+                    startScrollY = sv.scrollY
+                    val safeTop = (content.paddingTop.takeIf { it > 0 } ?: 96.dp) + 8.dp
+                    val pillLp = navPill?.layoutParams as? FrameLayout.LayoutParams
+                    val safeBottom = (navPill?.height?.takeIf { it > 0 } ?: 56.dp) + (pillLp?.bottomMargin ?: 14.dp) + 28.dp
+                    val expandedCardBottom = cardTop + (card.height - startH + targetH + restTopMargin + restBottomMargin)
+                    val fitBottomY = expandedCardBottom - (sv.height - safeBottom)
+                    val headerTopY = cardTop - safeTop
+                    targetScrollY = minOf(fitBottomY, headerTopY).coerceAtLeast(startScrollY)
+                    autoScroll = targetScrollY > startScrollY
+                    lastAutoY = startScrollY
+                }
+
+                var cancelled = false
+                anim = ValueAnimator.ofInt(startH, targetH).apply {
+                    duration = dur
+                    interpolator = interp
+                    addUpdateListener { a ->
+                        val h = a.animatedValue as Int
+                        val frac = (h.toFloat() / targetH).coerceIn(0f, 1f)
+                        lp.height = h
+                        lp.topMargin = (restTopMargin * frac).toInt()
+                        lp.bottomMargin = (restBottomMargin * frac).toInt()
+                        body.alpha = frac
+                        body.requestLayout()
+                        if (autoScroll && sv != null) {
+                            if (kotlin.math.abs(sv.scrollY - lastAutoY) > 16.dp) {
+                                autoScroll = false
+                            } else {
+                                val wantY = (startScrollY + (targetScrollY - startScrollY) * frac).toInt()
+                                sv.scrollTo(0, wantY)
+                                lastAutoY = sv.scrollY
+                            }
+                        }
+                        navPill?.invalidateBackdrop()
+                        selectFloatingBar?.invalidateBackdrop()
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            if (!cancelled) {
+                                restoreAndFinish(visible = true)
+                                if (autoScroll && sv != null) {
+                                    sv.post {
+                                        if (sv.scrollY < targetScrollY) sv.smoothScrollTo(0, targetScrollY)
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    start()
+                }
+            } else {
+                val startH = if (body.visibility == View.GONE) 0 else body.height
+                if (startH <= 0) {
+                    restoreAndFinish(visible = false)
+                    return@OnClickListener
+                }
+                body.clipChildren = true
+                body.clipToPadding = false
+                var cancelled = false
+                anim = ValueAnimator.ofInt(startH, 0).apply {
+                    duration = dur
+                    interpolator = interp
+                    addUpdateListener { a ->
+                        val h = a.animatedValue as Int
+                        val frac = (h.toFloat() / startH).coerceIn(0f, 1f)
+                        lp.height = h
+                        lp.topMargin = (restTopMargin * frac).toInt()
+                        lp.bottomMargin = (restBottomMargin * frac).toInt()
+                        body.alpha = frac
+                        body.requestLayout()
+                        navPill?.invalidateBackdrop()
+                        selectFloatingBar?.invalidateBackdrop()
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            if (!cancelled) restoreAndFinish(visible = false)
+                        }
+                    })
+                    start()
+                }
+            }
+        }
+        chevron.setOnClickListener(toggleOpen)
+        headerClickTargets.forEach { it.setOnClickListener(toggleOpen) }
+    }
 
     private val settingRefresh = mutableListOf<() -> Unit>()
 
@@ -3468,16 +5203,18 @@ class MainActivity : Activity() {
     private fun field(hint: String) = EditText(this).apply {
         this.hint = hint
         setSingleLine()
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = 48.dp
         textSize = 15f
         setTextColor(p.fg)
         setHintTextColor(p.sub)
         typeface = fontRegular
         background = ui.fieldGlass(14)
-        setPadding(14.dp, 0, 14.dp, 0)
+        setPadding(14.dp, 12.dp, 14.dp, 12.dp)
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        cornerRadius = radius.toFloat()
+        cornerRadius = radius * ROUND
         setColor(color)
     }
 
@@ -3512,8 +5249,10 @@ class MainActivity : Activity() {
         private const val REQ_MEDIA = 1
         private const val REQ_FILES = 2
         private const val REQ_FOLDER = 3
-        private const val REQ_NEARBY = 11
+        private const val REQ_QS_PERMS = 22
         const val ACTION_QUICK = "dev.astradrop.QUICK"
+        /** The "<device> wants to send you files" notification: start sharing, nothing else. */
+        const val ACTION_WAKE = "dev.astradrop.WAKE"
         private const val HEADER_BLUR_MASK_SRC = """
 uniform shader src;
 uniform float yTop;

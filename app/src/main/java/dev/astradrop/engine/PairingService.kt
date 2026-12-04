@@ -90,8 +90,10 @@ class PairingService : Service() {
         if (!foregrounded) {
             // ONE notification for the whole pairing: it starts silent (no pop-up while still in AstraDrop)
             // and alerts once the pairing dialog is open.
-            startForeground(ID_CODE, codeNote("Pairing code",
-                "Tap “Enter code” and type the 6 digits shown on screen.", silent = true), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            val note = codeNote("Pairing code", "Tap “Enter code” and type the 6 digits shown on screen.", silent = true)
+            // the special-use type exists from Android 14; 13 has no service types to satisfy
+            if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(ID_CODE, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else startForeground(ID_CODE, note)
             foregrounded = true
         }
         if (intent?.action == ACTION_CODE) {
@@ -131,25 +133,7 @@ class PairingService : Service() {
 
     private fun resolve(info: NsdServiceInfo) {
         val mgr = nsd ?: return
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var out: NsdServiceInfo? = null
-        val cb = object : NsdManager.ServiceInfoCallback {
-            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) { latch.countDown() }
-            override fun onServiceUpdated(s: NsdServiceInfo) { out = s; latch.countDown() }
-            override fun onServiceLost() {}
-            override fun onServiceInfoCallbackUnregistered() {}
-        }
-        val registered = runCatching {
-            mgr.registerServiceInfoCallback(info, java.util.concurrent.Executor { it.run() }, cb)
-            true
-        }.getOrDefault(false)
-        if (!registered) return
-        try {
-            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
-        } finally {
-            runCatching { mgr.unregisterServiceInfoCallback(cb) }
-        }
-        val s = out ?: return
+        val s = LocalAdb.resolveBlocking(mgr, info, 5000) ?: return
         if (!LocalAdb.isOwn(s)) return   // another phone on the same Wi-Fi
         // the dialog keeps being announced for a while after pairing: never ask for a code again then
         if (pairedOk || phase == Phase.WORKING || phase == Phase.DONE) return
@@ -201,7 +185,7 @@ class PairingService : Service() {
             foregrounded = false
             nm.notify(ID_CODE, Notification.Builder(this, CH_CODE)
                 .setSmallIcon(R.drawable.ic_notif_pair)
-                .setContentTitle(dev.astradrop.I18n.t("Auto mode is ready"))
+                .setContentTitle(dev.astradrop.I18n.t("Autopilot is ready"))
                 .setContentText(dev.astradrop.I18n.t("Tap to go back to AstraDrop."))
                 .setContentIntent(open).setAutoCancel(true).build())
             main.post { stopSelf() }
@@ -232,6 +216,10 @@ class PairingService : Service() {
             .setOngoing(true)
             .apply { if (silent) setGroup("pair_silent").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }   // framework way to post without alerting
             .addExtras(android.os.Bundle().apply { putBoolean("custom_always_expand", true) })
+            // A colorized foreground-service notification is ranked first in the shade, and the first one is
+            // shown expanded, so "Enter code" is there without expanding it by hand.
+            .setColorized(true).setColor(0xFF2A2420.toInt())
+            .setStyle(Notification.BigTextStyle().bigText(dev.astradrop.I18n.t(text)))
             .setTimeoutAfter(TIMEOUT_MS)
         if (input) b.addAction(action)
         return b.build()

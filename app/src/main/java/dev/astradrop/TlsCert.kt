@@ -44,11 +44,19 @@ object TlsCert {
         val dir = File(ctx.filesDir, "tls").apply { mkdirs() }
         val pem = File(dir, "server.pem")
         val key = File(dir, "server.key")
-        var chain = if (pem.exists() && key.exists()) certs(pem.readBytes()) else emptyList()
-        if (chain.isEmpty() || chain[0].notAfter.time - System.currentTimeMillis() < RENEW_MS) {
-            pem.writeBytes(download("$BASE/server.pem"))
-            key.writeBytes(download("$BASE/server.key"))
-            chain = certs(pem.readBytes())
+        var chain = if (pem.exists() && key.exists()) runCatching { certs(pem.readBytes()) }.getOrDefault(emptyList()) else emptyList()
+        val now = System.currentTimeMillis()
+        if (chain.isEmpty() || chain[0].notAfter.time - now < RENEW_MS) {
+            // both files fetched before either is replaced; if local-ip.sh is down, the cached
+            // certificate keeps working until it actually expires
+            val fresh = runCatching { download("$BASE/server.pem") to download("$BASE/server.key") }
+                .onFailure { Log.w("AstraDrop", "tls: renewal failed: $it") }.getOrNull()
+            if (fresh != null && certs(fresh.first).isNotEmpty()) {
+                pem.writeBytes(fresh.first)
+                key.writeBytes(fresh.second)
+                chain = certs(fresh.first)
+            }
+            check(chain.isNotEmpty() && chain[0].notAfter.time > now) { "no valid certificate" }
         }
         val pk = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8(key.readText())))
         val pw = CharArray(0)

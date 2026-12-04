@@ -25,7 +25,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Protocol (one command per connection): engine sends a random nonce line; the app answers
  * "COMMAND args HMAC" where HMAC = HmacSHA256(secret, nonce + " " + "COMMAND args"); engine replies
  * one line. Commands: PING, NFC 1|0, STATE, HOTSPOT 1|0, HOTINFO, WIFINAME, WATCH pid, UNWATCH,
- * A11Y component, SHUTDOWN.
+ * A11Y component, PERMS, KEEP 1|0, SHUTDOWN.
  *
  * The hotspot is the user's own (named after the phone, remembered by the iPhone), switched through
  * the tethering service with the shell's TETHER_PRIVILEGED permission. Like NFC, it goes back off
@@ -44,7 +44,13 @@ public final class AstraDaemon {
     private volatile int watchPid;
     /** We switched the hotspot on: switch it off again when AstraDrop goes. */
     private volatile boolean hotOwned;
+    /** We switched Bluetooth on: switch it off again when AstraDrop goes. */
+    private volatile boolean btOwned;
     private ServerSocket server;
+    /** KEEP 1: paired devices can wake AstraDrop, so its listener must survive being swiped away. */
+    private volatile boolean keep = new File(KEEP_FILE).exists();
+    private static final String KEEP_FILE = "/data/local/tmp/astradrop_keep";
+    private static final String A11Y = PKG + "/" + PKG + ".AstraDropA11y";
 
     private AstraDaemon(String secret, String apk) {
         this.secret = secret;
@@ -76,6 +82,7 @@ public final class AstraDaemon {
         }
         // lets the app keep its pairing alive and switch Wireless debugging on for the next start
         exec("pm", "grant", PKG, "android.permission.WRITE_SECURE_SETTINGS");
+        d.restorePendingBand();
         d.startWatchers();
         log("engine v" + d.version + " up");
         d.serve();
@@ -127,8 +134,10 @@ public final class AstraDaemon {
         switch (p[0]) {
             case "PING": return "ok " + version;
             case "NFC": return "ok " + setNfc(arg.equals("1"));
+            case "WIFI": return "ok " + setRadio("wifi", arg.equals("1"));
+            case "BT": return "ok " + setBt(arg.equals("1"));
             case "STATE": return "ok " + nfcState();
-            case "HOTSPOT": return "ok " + setHotspot(arg.equals("1"));
+            case "HOTSPOT": return "ok " + (arg.startsWith("1") ? startHotspot(arg.endsWith(" 5")) : setHotspot(false));
             case "HOTINFO": return "ok " + hotInfo();
             case "WIFINAME": return "ok " + wifiName();
             case "WATCH": {
@@ -138,6 +147,10 @@ public final class AstraDaemon {
             }
             case "UNWATCH": watchPid = 0; return "ok";
             case "A11Y": return "ok " + enableA11y(arg);
+            case "PERMS": return "ok " + grantPerms();
+            case "KEEP": return "ok " + setKeep(arg.equals("1"));
+            case "LOG": return "ok " + recentLog();
+            case "PROPS": return "ok " + skinProps();
             case "SHUTDOWN": stop = true; return "ok";
             default: return "err unknown";
         }
@@ -159,6 +172,13 @@ public final class AstraDaemon {
                     log("AstraDrop gone" + (updating ? " (update)" : "") + ", NFC off");
                     setNfc(false);
                     if (hotOwned) { log("hotspot off"); setHotspot(false); }
+                    if (btOwned) { log("bt off"); setBt(false); }
+                }
+                // a 5 GHz start is over (by us, quick settings or anything else): the user's band back
+                Object saved = savedAp;
+                if (saved != null) {
+                    int st = apState();
+                    if (st != AP_ENABLED && st != AP_ENABLING) { savedAp = null; restoreBand(saved); }
                 }
             }
         }, "watch");
@@ -186,6 +206,9 @@ public final class AstraDaemon {
         }, "apk");
         u.setDaemon(true);
         u.start();
+        Thread k = new Thread(this::keepWatch, "keep");
+        k.setDaemon(true);
+        k.start();
     }
 
     /** Leftovers of an older AstraDrop engine (only ours, by name; never anything else). */
@@ -282,6 +305,107 @@ public final class AstraDaemon {
         return out != null && out.replaceAll("\\s+", "").contains("\"isSuccessful\":[true]");
     }
 
+    /** Writes a secure setting the way the settings provider always accepts (vivo ignores "settings put" for some keys). */
+    private static void putSecure(String key, String value) {
+        exec("content", "insert", "--uri", "content://settings/secure",
+            "--bind", "name:s:" + key, "--bind", "value:s:" + value.replace(":", "\\:"));
+    }
+
+    private String setKeep(boolean on) {
+        keep = on;
+        File f = new File(KEEP_FILE);
+        try { if (on) f.createNewFile(); else f.delete(); } catch (Exception ignored) {}
+        if (on) {
+            // what stops a background app on its own: Doze, background restrictions, the standby bucket
+            exec("dumpsys", "deviceidle", "whitelist", "+" + PKG);
+            exec("cmd", "appops", "set", PKG, "RUN_ANY_IN_BACKGROUND", "allow");
+            exec("cmd", "appops", "set", PKG, "RUN_IN_BACKGROUND", "allow");
+            exec("am", "set-standby-bucket", PKG, "active");
+        }
+        return on ? "on" : "off";
+    }
+
+    /** Something listens on AstraDrop's HTTPS port (the wake listener, or sharing itself). */
+    private static boolean wakePortOpen() {
+        for (String t : new String[]{"/proc/net/tcp6", "/proc/net/tcp"}) {
+            try (BufferedReader r = new BufferedReader(new java.io.FileReader(t))) {
+                String l;
+                while ((l = r.readLine()) != null) {
+                    String[] c = l.trim().split("\\s+");
+                    if (c.length > 3 && c[1].endsWith(":223E") && c[3].equals("0A")) return true;
+                }
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    /**
+     * vivo kills AstraDrop when it's swiped from recents; Android then marks its accessibility service
+     * "crashed" and never binds it again, so the wake listener is gone. Taking the service out of the
+     * enabled list and putting it back (as SolCube's engine does) clears that and starts AstraDrop again,
+     * with no notification. Only while the user has it enabled; never adds it on its own.
+     */
+    private void keepWatch() {
+        int down = 0, tick = 0;
+        long next = 0, gap = 15_000;
+        while (!stop) {
+            sleep(5000);
+            if (!keep) { down = 0; sleep(25_000); continue; }   // off: barely look
+            if (!new File(apk).exists()) { down = 0; continue; }
+            if (wakePortOpen()) {
+                down = 0;
+                // open, but maybe only through the fallback service (with its notification) because the
+                // accessibility service is marked crashed: worth a look now and then
+                if (++tick % 24 != 0 || !a11yCrashed()) { gap = 15_000; continue; }
+                if (System.currentTimeMillis() < next) continue;
+            } else {
+                if (++down < 2 || System.currentTimeMillis() < next) continue;
+                // AstraDrop is running but its listener isn't (no certificate yet, port taken): leave it be
+                if (appAlive() && !a11yCrashed()) { down = 0; next = System.currentTimeMillis() + 60_000; continue; }
+            }
+            String cur = execOut("settings", "get", "secure", "enabled_accessibility_services").trim();
+            if (cur.equals("null")) cur = "";
+            StringBuilder rest = new StringBuilder();
+            boolean listed = false;
+            for (String s : cur.split(":")) {
+                if (s.isEmpty()) continue;
+                if (s.equalsIgnoreCase(A11Y) || s.equalsIgnoreCase(PKG + "/.AstraDropA11y")) { listed = true; continue; }
+                if (rest.length() > 0) rest.append(':');
+                rest.append(s);
+            }
+            if (!listed) { next = System.currentTimeMillis() + 60_000; continue; }
+            log("wake listener gone, rebinding accessibility service");
+            putSecure("enabled_accessibility_services", rest.toString());
+            sleep(500);
+            putSecure("enabled_accessibility_services", rest.length() == 0 ? A11Y : rest + ":" + A11Y);
+            next = System.currentTimeMillis() + gap;
+            gap = Math.min(gap * 2, 10 * 60_000);   // AstraDrop not coming up: back off
+            down = 0;
+        }
+    }
+
+    /** A process of AstraDrop's runs (its main one, by name in /proc). */
+    private static boolean appAlive() {
+        File[] procs = new File("/proc").listFiles();
+        if (procs == null) return true;
+        for (File f : procs) {
+            String n = f.getName();
+            if (n.isEmpty() || !Character.isDigit(n.charAt(0))) continue;
+            String cmd = readFile(new File(f, "cmdline"));
+            int z = cmd.indexOf('\0');
+            if ((z >= 0 ? cmd.substring(0, z) : cmd).trim().equals(PKG)) return true;
+        }
+        return false;
+    }
+
+    /** Android gave up on AstraDrop's accessibility service ("Crashed services" in its dump). */
+    private static boolean a11yCrashed() {
+        for (String l : execOut("dumpsys", "accessibility").split("\n")) {
+            if (l.contains("Crashed services") && l.contains(PKG + "/")) return true;
+        }
+        return false;
+    }
+
     /** Enables AstraDrop's accessibility service without disturbing existing services. */
     private static String enableA11y(String comp) {
         if (comp == null || !comp.startsWith(PKG + "/") || comp.contains(":") || comp.contains("\n")) return "err";
@@ -290,15 +414,80 @@ public final class AstraDaemon {
         String shortComp = PKG + "/." + comp.substring(comp.lastIndexOf('.') + 1);
         String wrapped = ":" + cur + ":";
         if (!wrapped.contains(":" + comp + ":") && !wrapped.contains(":" + shortComp + ":")) {
-            exec("settings", "put", "secure", "enabled_accessibility_services", cur.isEmpty() ? comp : cur + ":" + comp);
-            exec("settings", "put", "secure", "accessibility_enabled", "1");
+            putSecure("enabled_accessibility_services", cur.isEmpty() ? comp : cur + ":" + comp);
+            putSecure("accessibility_enabled", "1");
             return "enabled";
         }
         if (!execOut("settings", "get", "secure", "accessibility_enabled").trim().equals("1")) {
-            exec("settings", "put", "secure", "accessibility_enabled", "1");
+            putSecure("accessibility_enabled", "1");
             return "enabled";
         }
         return "same";
+    }
+
+    /**
+     * Autopilot's "Auto permissions": the runtime permissions AstraDrop would otherwise ask for, and
+     * nothing that stops it in the background (Doze allow-list, active standby bucket, background
+     * app-ops). Only AstraDrop's own package; never revoked. Returns how many steps worked, "n/total".
+     */
+    private static String grantPerms() {
+        String[][] steps = {
+            {"pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS"},
+            {"pm", "grant", PKG, "android.permission.NEARBY_WIFI_DEVICES"},
+            {"pm", "grant", PKG, "android.permission.BLUETOOTH_ADVERTISE"},
+            {"pm", "grant", PKG, "android.permission.BLUETOOTH_SCAN"},
+            {"pm", "grant", PKG, "android.permission.BLUETOOTH_CONNECT"},
+            {"cmd", "deviceidle", "whitelist", "+" + PKG},
+            {"am", "set-standby-bucket", PKG, "active"},
+            {"cmd", "appops", "set", PKG, "RUN_IN_BACKGROUND", "allow"},
+            {"cmd", "appops", "set", PKG, "RUN_ANY_IN_BACKGROUND", "allow"},
+        };
+        // MIUI/HyperOS: its own "Autostart" switch is app-op 10008 (OP_AUTO_START); without it the
+        // boot job never runs. Untested on real Xiaomi builds: the result goes to the log either way.
+        boolean miui = !execOut("getprop", "ro.miui.ui.version.name").trim().isEmpty()
+            || !execOut("getprop", "ro.mi.os.version.name").trim().isEmpty();
+        if (miui) {
+            String[][] more = java.util.Arrays.copyOf(steps, steps.length + 1);
+            more[steps.length] = new String[] {"cmd", "appops", "set", PKG, "10008", "allow"};
+            steps = more;
+        }
+        int ok = 0;
+        for (String[] c : steps) {
+            String out = execOut(c).toLowerCase(java.util.Locale.US);
+            if (!out.contains("exception") && !out.contains("error") && !out.contains("unknown")) ok++;
+            else log(String.join(" ", c) + ": " + out.trim());
+        }
+        return ok + "/" + steps.length;
+    }
+
+    /** Toggles Bluetooth via shell `svc` and tracks ownership when we turned it on. */
+    private String setBt(boolean on) {
+        if (on) {
+            if (!isGlobalSettingOn("bluetooth_on")) btOwned = true;
+            return setRadio("bluetooth", true);
+        }
+        btOwned = false;
+        return setRadio("bluetooth", false);
+    }
+
+    private static boolean isGlobalSettingOn(String key) {
+        try {
+            Process p = new ProcessBuilder("settings", "get", "global", key).start();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                String line = r.readLine();
+                if (p.waitFor() != 0) return true;
+                String v = line == null ? "" : line.trim();
+                return !v.isEmpty() && !"0".equals(v) && !"null".equals(v);
+            }
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /** Toggles Wi-Fi or Bluetooth via shell `svc`. */
+    private static String setRadio(String service, boolean on) {
+        exec("svc", service, on ? "enable" : "disable");
+        return "switched";
     }
 
     /** base64 of the connected Wi-Fi's name ("" when not connected). Apps need location access for it; the shell doesn't. */
@@ -420,6 +609,135 @@ public final class AstraDaemon {
         return res[0];
     }
 
+    /**
+     * Hotspot on. With [only5] the user's hotspot is started on 5 GHz only (left to itself the phone
+     * often picks 2.4 GHz at 20 MHz, several times slower), then their own band setting is put back
+     * so it only applies to this start. Logs the frequency it came up on.
+     */
+    private synchronized String startHotspot(boolean only5) {
+        Object wifi = null, orig = null;
+        if (only5 && apState() != AP_ENABLED) {
+            try {
+                wifi = service("wifi", "android.net.wifi.IWifiManager$Stub");
+                orig = method(wifi, "getSoftApConfiguration").invoke(wifi);
+                // on disk first: a reboot or a killed engine mid-share must not leave it on 5 GHz only
+                writeBandFile(channelsOf(orig));
+                Class<?> bc = Class.forName("android.net.wifi.SoftApConfiguration$Builder");
+                Object b = bc.getConstructor(orig.getClass()).newInstance(orig);
+                bc.getMethod("setBand", int.class).invoke(b, 2);   // BAND_5GHZ
+                Object five = bc.getMethod("build").invoke(b);
+                log("5 GHz config: " + setApConfig(wifi, five));
+            } catch (Throwable t) { log("5 GHz config failed: " + t); orig = null; new File(BAND_FILE).delete(); }
+        }
+        String r = setHotspot(true);
+        int f = waitFrequency();
+        log("hotspot " + r + " at " + f + " MHz");
+        // Some Wi-Fi chips put the hotspot on 2.4 GHz whenever the phone is on Wi-Fi, whatever band
+        // was asked for. Started with Wi-Fi off it gets 5 GHz, and when Wi-Fi comes back the hotspot
+        // follows it to the router's channel (still 5 GHz, still 80 MHz). Only done when needed, so
+        // phones that pick 5 GHz by themselves never see Wi-Fi blink. Worst case: 2.4 GHz as before.
+        if (only5 && r.equals("switched") && f > 0 && f < 3000 && wifiConnected()) {
+            log("on 2.4 GHz with Wi-Fi on: restarting with Wi-Fi off");
+            setHotspot(false);
+            exec("svc", "wifi", "disable");
+            long end = System.currentTimeMillis() + 6000;
+            while (System.currentTimeMillis() < end && !execOut("cmd", "wifi", "status").contains("Wifi is disabled")) sleep(150);
+            String r2 = setHotspot(true);
+            int f2 = waitFrequency();
+            exec("svc", "wifi", "enable");
+            // the hotspot moves to Wi-Fi's channel; if this phone stops it instead, start it again
+            long until = System.currentTimeMillis() + 8000;
+            while (System.currentTimeMillis() < until && !wifiConnected()) sleep(250);
+            sleep(1500);
+            if (apState() != AP_ENABLED && apState() != AP_ENABLING) r2 = setHotspot(true);
+            f = waitFrequency();
+            r = apState() == AP_ENABLED ? "switched" : r2;
+            log("restarted: " + f2 + " MHz with Wi-Fi off, " + f + " MHz with Wi-Fi back");
+        }
+        // the user's own band comes back when the hotspot goes off (doing it now can restart it)
+        if (orig != null) { if (apState() == AP_ENABLED) savedAp = orig; else restoreBand(orig); }
+        return r + " " + f;
+    }
+
+    private static int waitFrequency() {
+        int f = 0;
+        for (int i = 0; i < 15 && f == 0; i++) { f = apFrequency(); if (f == 0) sleep(200); }
+        return f;
+    }
+
+    private static boolean wifiConnected() { return execOut("cmd", "wifi", "status").contains("Wifi is connected"); }
+
+    /** The user's hotspot settings from before a 5 GHz start, put back once it's off. */
+    private volatile Object savedAp;
+
+    private void restoreBand(Object cfg) {
+        if (cfg == null) return;
+        try {
+            Object wifi = service("wifi", "android.net.wifi.IWifiManager$Stub");
+            log("band restored: " + setApConfig(wifi, cfg));
+            new File(BAND_FILE).delete();
+        } catch (Throwable t) { log("restore failed: " + t); }
+    }
+
+    /** The user's band (channels "band=channel,…") while a 5 GHz start is in effect; survives a reboot. */
+    private static final String BAND_FILE = "/data/local/tmp/astradrop_band";
+
+    private static String channelsOf(Object cfg) throws Exception {
+        android.util.SparseIntArray a = (android.util.SparseIntArray) cfg.getClass().getMethod("getChannels").invoke(cfg);
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < a.size(); i++) s.append(i > 0 ? "," : "").append(a.keyAt(i)).append('=').append(a.valueAt(i));
+        return s.toString();
+    }
+
+    private static void writeBandFile(String channels) {
+        try { java.nio.file.Files.write(new File(BAND_FILE).toPath(), channels.getBytes("UTF-8")); }
+        catch (Throwable t) { log("band file: " + t); }
+    }
+
+    /**
+     * A 5 GHz start that never got its band put back (reboot, killed engine): put it back now, or
+     * once the hotspot that's running goes off. Only the band changes; name and password stay as now.
+     */
+    private void restorePendingBand() {
+        File f = new File(BAND_FILE);
+        if (!f.exists()) return;
+        try {
+            String s = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8").trim();
+            android.util.SparseIntArray a = new android.util.SparseIntArray();
+            for (String p : s.split(",")) {
+                String[] kv = p.split("=");
+                if (kv.length == 2) a.put(Integer.parseInt(kv[0].trim()), Integer.parseInt(kv[1].trim()));
+            }
+            if (a.size() == 0) { f.delete(); return; }
+            Object wifi = service("wifi", "android.net.wifi.IWifiManager$Stub");
+            Object cur = method(wifi, "getSoftApConfiguration").invoke(wifi);
+            Class<?> bc = Class.forName("android.net.wifi.SoftApConfiguration$Builder");
+            Object b = bc.getConstructor(cur.getClass()).newInstance(cur);
+            bc.getMethod("setChannels", android.util.SparseIntArray.class).invoke(b, a);
+            Object cfg = bc.getMethod("build").invoke(b);
+            int st = apState();
+            log("pending band " + s + (st == AP_ENABLED || st == AP_ENABLING ? ", after the hotspot goes off" : ""));
+            if (st == AP_ENABLED || st == AP_ENABLING) savedAp = cfg; else restoreBand(cfg);
+        } catch (Throwable t) { log("pending band failed: " + t); }
+    }
+
+    private static Object setApConfig(Object wifi, Object cfg) throws Exception {
+        for (java.lang.reflect.Method m : wifi.getClass().getMethods()) {
+            if (!m.getName().equals("setSoftApConfiguration")) continue;
+            if (m.getParameterCount() == 2) return m.invoke(wifi, cfg, "com.android.shell");
+            if (m.getParameterCount() == 1) return m.invoke(wifi, cfg);
+        }
+        throw new IllegalStateException("no setSoftApConfiguration");
+    }
+
+    /** The running hotspot's frequency from dumpsys (0 when off or unknown). */
+    private static int apFrequency() {
+        String d = execOut("sh", "-c", "dumpsys wifi | grep -m1 mCurrentSoftApInfoMap");
+        int i = d.indexOf("frequency=");
+        if (i < 0) return 0;
+        try { return Integer.parseInt(d.substring(i + 10).trim().split("[,} ]")[0].trim()); } catch (Exception e) { return 0; }
+    }
+
     /** "switched", "same" or "failed why" (why = the tethering service's error code, or the exception). */
     private synchronized String setHotspot(boolean on) {
         int st = apState();
@@ -533,5 +851,33 @@ public final class AstraDaemon {
 
     private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
 
-    private static void log(String m) { exec("log", "-t", TAG, m); }
+    /** The last lines it logged, for AstraDrop's "Copy diagnostics" (apps can't read others' logcat). */
+    private static final java.util.ArrayDeque<String> recent = new java.util.ArrayDeque<>();
+
+    private static void log(String m) {
+        exec("log", "-t", TAG, m);
+        String line = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " " + m.replace('\n', ' ');
+        synchronized (recent) { recent.addLast(line); while (recent.size() > 40) recent.removeFirst(); }
+    }
+
+    /**
+     * The phone's own skin, version and region properties (names differ per brand and aren't
+     * documented), for diagnostics. No serial numbers or IDs: only keys matching these words.
+     */
+    private static String skinProps() {
+        java.util.regex.Pattern want = java.util.regex.Pattern.compile(
+            "\\[(ro\\.(build\\.version\\.(?!sdk|security|incremental|base_os|preview|codename|all_codenames|min_supported|known_codenames)[a-z_.]+|[a-z]+\\.(os|rom|ui|ux)[a-z_.]*version[a-z_.]*|[a-z_.]*region[a-z_.]*|product\\.mod_device|csc\\.sales_code|vivo\\.product\\.overseas))\\]: \\[(.*)\\]");
+        StringBuilder s = new StringBuilder();
+        int n = 0;
+        for (String line : execOut("getprop").split("\n")) {
+            java.util.regex.Matcher m = want.matcher(line.trim());
+            if (!m.matches() || m.group(m.groupCount()).isEmpty() || n++ >= 40) continue;
+            if (s.length() > 0) s.append('\u001e');
+            s.append(m.group(1)).append('=').append(m.group(m.groupCount()));
+        }
+        return s.toString();
+    }
+
+    /** One line: entries separated by U+001E. */
+    private static String recentLog() { synchronized (recent) { return String.join("\u001e", recent); } }
 }

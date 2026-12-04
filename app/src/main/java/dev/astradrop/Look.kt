@@ -11,6 +11,18 @@ import android.graphics.Typeface
  * links) and SolCube's Light / System / Dark setting.
  */
 object Look {
+    /** Phones stay portrait; tablets and unfolded foldables (600dp+) turn freely. */
+    fun lockPhonePortrait(a: android.app.Activity) {
+        if (a.resources.configuration.smallestScreenWidthDp < 600)
+            a.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    /** Extra side space that keeps content [maxDp] wide and centred on wide screens (0 on phones). */
+    fun sideExtra(ctx: android.content.Context, maxDp: Int = 640): Int {
+        val dm = ctx.resources.displayMetrics
+        return ((dm.widthPixels - maxDp * dm.density) / 2).toInt().coerceAtLeast(0)
+    }
+
     data class Palette(
         val base: Int, val glows: List<Int>, val solid: Int,
         val glass: Int, val sheen: Int, val stroke: Int, val tile: Int, val chip: Int, val field: Int,

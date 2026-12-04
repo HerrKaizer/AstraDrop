@@ -44,10 +44,9 @@ object LocalAdb {
     }
 
     fun isOwn(info: NsdServiceInfo): Boolean {
-        val hosts = info.hostAddresses.mapNotNull { it.hostAddress }.ifEmpty {
-            @Suppress("DEPRECATION")
-            listOfNotNull(info.host?.hostAddress)
-        }
+        @Suppress("DEPRECATION")
+        val legacy = listOfNotNull(info.host?.hostAddress)
+        val hosts = if (android.os.Build.VERSION.SDK_INT >= 34) info.hostAddresses.mapNotNull { it.hostAddress }.ifEmpty { legacy } else legacy
         return info.port > 0 && hosts.any { isLocalAddress(it) } && isPortInUse(info.port)
     }
 
@@ -85,8 +84,18 @@ object LocalAdb {
         return result.get()
     }
 
-    /** Resolves one NSD service using Android 14+ ServiceInfoCallback. */
-    private fun resolve(nsd: NsdManager, info: NsdServiceInfo, until: Long): NsdServiceInfo? {
+    /**
+     * Resolves one NSD service to its host and port, blocking up to [timeoutMs]. Android 14+:
+     * ServiceInfoCallback; Android 13: the older resolveService (one at a time, hence synchronized).
+     */
+    fun resolveBlocking(nsd: NsdManager, info: NsdServiceInfo, timeoutMs: Long): NsdServiceInfo? =
+        if (android.os.Build.VERSION.SDK_INT >= 34) resolve34(nsd, info, timeoutMs) else resolve33(nsd, info, timeoutMs)
+
+    private fun resolve(nsd: NsdManager, info: NsdServiceInfo, until: Long): NsdServiceInfo? =
+        resolveBlocking(nsd, info, (until - System.currentTimeMillis()).coerceIn(1L, 4000L))
+
+    @android.annotation.TargetApi(34)
+    private fun resolve34(nsd: NsdManager, info: NsdServiceInfo, timeoutMs: Long): NsdServiceInfo? {
         val latch = CountDownLatch(1)
         var out: NsdServiceInfo? = null
         val cb = object : NsdManager.ServiceInfoCallback {
@@ -101,10 +110,26 @@ object LocalAdb {
         }.getOrDefault(false)
         if (!registered) return null
         try {
-            latch.await((until - System.currentTimeMillis()).coerceIn(1L, 4000L), TimeUnit.MILLISECONDS)
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
         } finally {
             runCatching { nsd.unregisterServiceInfoCallback(cb) }
         }
         return out
+    }
+
+    private val legacyLock = Any()
+
+    @Suppress("DEPRECATION")
+    private fun resolve33(nsd: NsdManager, info: NsdServiceInfo, timeoutMs: Long): NsdServiceInfo? = synchronized(legacyLock) {
+        val latch = CountDownLatch(1)
+        var out: NsdServiceInfo? = null
+        runCatching {
+            nsd.resolveService(info, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { latch.countDown() }
+                override fun onServiceResolved(serviceInfo: NsdServiceInfo) { out = serviceInfo; latch.countDown() }
+            })
+        }.onFailure { return@synchronized null }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        out
     }
 }

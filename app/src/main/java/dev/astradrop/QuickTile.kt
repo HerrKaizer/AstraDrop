@@ -7,7 +7,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 /**
- * Quick Settings tile: opens AstraDrop ready to share. With Auto mode it also turns on NFC (as
+ * Quick Settings tile: opens AstraDrop ready to share. With Autopilot it also turns on NFC (as
  * opening AstraDrop always does) and the phone's hotspot, so the iPhone can tap right away.
  */
 class QuickTile : TileService() {

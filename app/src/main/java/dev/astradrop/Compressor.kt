@@ -109,6 +109,13 @@ object Compressor {
 
     fun progressAny(id: String): Progress? = progress(id) ?: VideoCompressor.progress(id)
 
+    /** Items the running batch has not finished yet. */
+    private val batchLeft = ConcurrentHashMap.newKeySet<String>()
+
+    /** True while [id] is being compressed or still waits its turn in the batch. */
+    fun busyWith(id: String): Boolean =
+        progressAny(id) != null || (batchBusy && !batchCancelled && id in batchLeft)
+
     // ---- variants: a compressed copy sits NEXT TO the original instead of replacing it, so each
     // device on the page picks Compress/Original for itself. The phone's own Compress/Restore
     // is the sender's choice for everyone (it resets the devices' own picks for those files).
@@ -242,6 +249,8 @@ object Compressor {
         batchDone = 0
         batchTotal = targets.size
         batchStartMs = System.currentTimeMillis()
+        batchLeft.clear()
+        targets.forEach { batchLeft.add(it.id) }
         batchBusy = true
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         Thread {
@@ -252,11 +261,16 @@ object Compressor {
                     if (batchCancelled) return@forEachIndexed
                     batchCurrentId = item.id
                     main.post { onProgress(idx, targets.size) }
-                    if (compressAny(app, item.id) != null) ok++
+                    try {
+                        if (compressAny(app, item.id) != null) ok++
+                    } finally {
+                        batchLeft.remove(item.id)
+                    }
                     batchDone = idx + 1
                 }
             } finally {
                 batchCurrentId = null
+                batchLeft.clear()
                 batchBusy = false
                 main.post { onDone(ok, targets.size) }
             }
