@@ -12,7 +12,7 @@ self.addEventListener('push', function (e) {
     body: d.b || '',
     tag: 'astradrop-' + (d.a || ''),
     renotify: true,
-    icon: 'icon-192.png',
+    icon: 'icon-round-192.png',
     data: { u: d.u || '', l: d.l || '', a: d.a || '' }
   });
   // "got it", to the phone that sent it (only ever a phone on the local network)
