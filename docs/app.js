@@ -10,6 +10,9 @@
 
   var L = {
     de: {
+      'Opening the files…': 'Dateien werden geöffnet …',
+      'Open files': 'Dateien öffnen',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Von deinem Android-Handy. Beide müssen im selben WLAN oder im Hotspot des Handys sein.',
       'Send without a tap': 'Senden ohne Antippen',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Danach kann %s Dateien an dieses iPhone senden, ohne dass ihr die Handys aneinanderhaltet. Du bekommst eine Mitteilung und tippst darauf, um die Dateien zu öffnen.',
       'Tap Share at the bottom of Safari.': 'Tippe unten in Safari auf Teilen.',
@@ -35,6 +38,9 @@
       'Setting up…': 'Wird eingerichtet …'
     },
     es: {
+      'Opening the files…': 'Abriendo los archivos…',
+      'Open files': 'Abrir archivos',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Desde tu teléfono Android. Ambos deben estar en la misma Wi-Fi o en el punto de acceso del teléfono.',
       'Send without a tap': 'Enviar sin acercar',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Cuando esté listo, %s podrá enviar archivos a este iPhone sin acercar los teléfonos. Te llegará una notificación y la tocas para abrir los archivos.',
       'Tap Share at the bottom of Safari.': 'Toca Compartir abajo en Safari.',
@@ -60,6 +66,9 @@
       'Setting up…': 'Configurando…'
     },
     fr: {
+      'Opening the files…': 'Ouverture des fichiers…',
+      'Open files': 'Ouvrir les fichiers',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Depuis votre téléphone Android. Les deux doivent être sur le même Wi-Fi ou le partage de connexion du téléphone.',
       'Send without a tap': 'Envoyer sans contact',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Une fois configuré, %s peut envoyer des fichiers à cet iPhone sans rapprocher les téléphones. Vous recevez une notification et la touchez pour ouvrir les fichiers.',
       'Tap Share at the bottom of Safari.': 'Touchez Partager en bas de Safari.',
@@ -85,6 +94,9 @@
       'Setting up…': 'Configuration…'
     },
     it: {
+      'Opening the files…': 'Apertura dei file…',
+      'Open files': 'Apri i file',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Dal tuo telefono Android. Devono essere sulla stessa Wi-Fi o sull\'hotspot del telefono.',
       'Send without a tap': 'Invia senza avvicinare',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Una volta configurato, %s può inviare file a questo iPhone senza avvicinare i telefoni. Ricevi una notifica e la tocchi per aprire i file.',
       'Tap Share at the bottom of Safari.': 'Tocca Condividi in basso in Safari.',
@@ -110,6 +122,9 @@
       'Setting up…': 'Configurazione…'
     },
     pl: {
+      'Opening the files…': 'Otwieranie plików…',
+      'Open files': 'Otwórz pliki',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Z Twojego telefonu z Androidem. Oba muszą być w tej samej sieci Wi-Fi lub w hotspocie telefonu.',
       'Send without a tap': 'Wysyłanie bez zbliżania',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Po konfiguracji %s może wysyłać pliki na tego iPhone\'a bez zbliżania telefonów. Dostajesz powiadomienie i dotykasz go, aby otworzyć pliki.',
       'Tap Share at the bottom of Safari.': 'Dotknij Udostępnij na dole Safari.',
@@ -135,6 +150,9 @@
       'Setting up…': 'Konfigurowanie…'
     },
     pt: {
+      'Opening the files…': 'Abrindo os arquivos…',
+      'Open files': 'Abrir arquivos',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Do seu celular Android. Os dois precisam estar no mesmo Wi-Fi ou no roteador do celular.',
       'Send without a tap': 'Enviar sem encostar',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'Depois de configurado, %s pode enviar arquivos para este iPhone sem encostar os celulares. Você recebe uma notificação e toca nela para abrir os arquivos.',
       'Tap Share at the bottom of Safari.': 'Toque em Compartilhar na parte de baixo do Safari.',
@@ -160,6 +178,9 @@
       'Setting up…': 'Configurando…'
     },
     ru: {
+      'Opening the files…': 'Открываем файлы…',
+      'Open files': 'Открыть файлы',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'С вашего Android-телефона. Оба должны быть в одной сети Wi-Fi или в точке доступа телефона.',
       'Send without a tap': 'Отправка без касания',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': 'После настройки %s сможет отправлять файлы на этот iPhone без касания. Придёт уведомление — нажмите на него, чтобы открыть файлы.',
       'Tap Share at the bottom of Safari.': 'Нажмите «Поделиться» внизу Safari.',
@@ -185,6 +206,9 @@
       'Setting up…': 'Настройка…'
     },
     zh: {
+      'Opening the files…': '正在打开文件…',
+      'Open files': '打开文件',
+      'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': '来自你的安卓手机。两部手机需要在同一 Wi-Fi 或手机热点下。',
       'Send without a tap': '无需碰触即可发送',
       'Once this is set up, %s can send files to this iPhone without a tap. You get a notification and tap it to open the files.': '设置完成后，%s 无需碰触即可向这台 iPhone 发送文件。你会收到通知，点按即可打开文件。',
       'Tap Share at the bottom of Safari.': '点按 Safari 底部的“分享”。',
@@ -251,6 +275,10 @@
   function markUsed(c) { var u = used(); u.push(c); localStorage.setItem('used', JSON.stringify(u.slice(-30))); }
 
   var params = new URLSearchParams(location.search);
+  // from a notification: the Android phone's page, only ever an address on the local network
+  var go = params.get('go');
+  if (go && !/^https?:\/\/(10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+(:\d+)?\//.test(go)) go = null;
+  if (params.has('go')) history.replaceState(null, '', location.pathname);
   var fromHash = parse(location.hash.slice(1));
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   var pending = fromHash || parse(getCookie());
@@ -270,6 +298,14 @@
   }
 
   function render() {
+    if (go) {
+      app.innerHTML = '<div class="card"><h2>' + esc(t('Opening the files…')) + '</h2>' +
+        '<p class="sub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
+        '<a class="btn" href="' + esc(go) + '">' + esc(t('Open files')) + '</a></div>';
+      var target = go; go = null;
+      setTimeout(function () { location.href = target; }, 60);
+      return;
+    }
     var h = '';
     if (!standalone) h += safariView(); else h += appView();
     if (note) h += '<p class="msg">' + esc(note) + '</p>';
@@ -393,5 +429,9 @@
     });
   }
 
+  // a paired phone's worker only checks for a new version when asked: ask, so fixes reach it
+  if (navigator.serviceWorker) phones().forEach(function (p) {
+    navigator.serviceWorker.getRegistration(scopeFor(p.a)).then(function (r) { if (r) r.update(); }).catch(function () {});
+  });
   render();
 })();
