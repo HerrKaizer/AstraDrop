@@ -34,6 +34,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Mitteilungen sind aus. Schalte sie unter Einstellungen → Mitteilungen → AstraDrop ein und versuche es noch einmal.',
       "Couldn't set up notifications. Try again.": 'Mitteilungen konnten nicht eingerichtet werden. Versuch es noch einmal.',
       'Paired phones': 'Gekoppelte Handys',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave hat Browser-Mitteilungen ausgeschaltet. Schalte „Google-Dienste für Push-Nachrichten verwenden“ unter brave://settings/privacy ein, starte Brave neu und versuche es erneut.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Erlaube Mitteilungen für diese Seite (die Glocke in der Adressleiste) und klicke dann erneut auf „Mitteilungen erlauben“.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Keine Verbindung zu %s. AstraDrop muss dort teilen, und beide brauchen dasselbe WLAN oder diesen Computer in seinem Hotspot.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Danach kann %s diesem Computer Dateien ohne Antippen senden. Du bekommst eine Mitteilung und klickst darauf, um die Dateien zu öffnen.',
@@ -77,6 +78,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Las notificaciones están desactivadas. Actívalas en Ajustes → Notificaciones → AstraDrop y vuelve a intentarlo.',
       "Couldn't set up notifications. Try again.": 'No se pudieron configurar las notificaciones. Inténtalo de nuevo.',
       'Paired phones': 'Teléfonos vinculados',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave tiene desactivadas las notificaciones del navegador. Activa «Usar los servicios de Google para la mensajería push» en brave://settings/privacy, reinicia Brave y vuelve a intentarlo.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Permite las notificaciones para este sitio (la campana de la barra de direcciones) y vuelve a hacer clic en Permitir notificaciones.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'No se puede conectar con %s. AstraDrop debe estar compartiendo en él, y ambos necesitan la misma Wi-Fi o este ordenador en su punto de acceso.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Después, %s podrá enviar archivos a este ordenador sin acercar los teléfonos. Recibirás una notificación y haces clic en ella para abrir los archivos.',
@@ -120,6 +122,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Les notifications sont désactivées. Activez-les dans Réglages → Notifications → AstraDrop, puis réessayez.',
       "Couldn't set up notifications. Try again.": 'Impossible de configurer les notifications. Réessayez.',
       'Paired phones': 'Téléphones associés',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave a désactivé les notifications du navigateur. Activez « Utiliser les services Google pour la messagerie push » dans brave://settings/privacy, redémarrez Brave, puis réessayez.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Autorisez les notifications pour ce site (la cloche dans la barre d\'adresse), puis cliquez à nouveau sur Autoriser les notifications.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Impossible de joindre %s. AstraDrop doit y être en partage, et les deux doivent être sur le même Wi-Fi ou cet ordinateur sur son partage de connexion.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Ensuite, %s pourra envoyer des fichiers à cet ordinateur sans contact. Vous recevez une notification et cliquez dessus pour ouvrir les fichiers.',
@@ -163,6 +166,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Le notifiche sono disattivate. Attivale in Impostazioni → Notifiche → AstraDrop e riprova.',
       "Couldn't set up notifications. Try again.": 'Impossibile configurare le notifiche. Riprova.',
       'Paired phones': 'Telefoni associati',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave ha le notifiche del browser disattivate. Attiva "Usa i servizi Google per la messaggistica push" in brave://settings/privacy, riavvia Brave e riprova.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Consenti le notifiche per questo sito (la campanella nella barra degli indirizzi), poi fai di nuovo clic su Consenti notifiche.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Impossibile raggiungere %s. AstraDrop deve condividere su di esso, e servono la stessa Wi-Fi o questo computer sul suo hotspot.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Dopo, %s potrà inviare file a questo computer senza avvicinare i telefoni. Ricevi una notifica e ci fai clic per aprire i file.',
@@ -206,6 +210,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Powiadomienia są wyłączone. Włącz je w Ustawienia → Powiadomienia → AstraDrop i spróbuj ponownie.',
       "Couldn't set up notifications. Try again.": 'Nie udało się skonfigurować powiadomień. Spróbuj ponownie.',
       'Paired phones': 'Sparowane telefony',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave ma wyłączone powiadomienia przeglądarki. Włącz „Używaj usług Google do wiadomości push” w brave://settings/privacy, uruchom Brave ponownie i spróbuj jeszcze raz.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Zezwól na powiadomienia dla tej strony (dzwonek na pasku adresu), a potem kliknij ponownie Zezwól na powiadomienia.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Nie można połączyć się z %s. AstraDrop musi na nim udostępniać, a oba urządzenia potrzebują tej samej sieci Wi-Fi lub tego komputera w jego hotspocie.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Potem %s będzie mógł wysyłać pliki na ten komputer bez zbliżania. Dostaniesz powiadomienie i klikniesz je, aby otworzyć pliki.',
@@ -249,6 +254,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'As notificações estão desativadas. Ative em Ajustes → Notificações → AstraDrop e tente de novo.',
       "Couldn't set up notifications. Try again.": 'Não foi possível configurar as notificações. Tente de novo.',
       'Paired phones': 'Celulares pareados',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'O Brave está com as notificações do navegador desligadas. Ative "Usar os serviços do Google para mensagens push" em brave://settings/privacy, reinicie o Brave e tente de novo.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Permita notificações para este site (o sino na barra de endereço) e clique em Permitir notificações de novo.',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Não foi possível alcançar %s. O AstraDrop precisa estar compartilhando nele, e os dois precisam da mesma Wi-Fi ou deste computador no hotspot dele.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'Depois, %s poderá enviar arquivos para este computador sem encostar. Você recebe uma notificação e clica nela para abrir os arquivos.',
@@ -292,6 +298,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': 'Уведомления выключены. Включите их в Настройки → Уведомления → AstraDrop и попробуйте снова.',
       "Couldn't set up notifications. Try again.": 'Не удалось настроить уведомления. Попробуйте ещё раз.',
       'Paired phones': 'Подключённые телефоны',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'В Brave отключены уведомления браузера. Включите «Использовать сервисы Google для push-уведомлений» в brave://settings/privacy, перезапустите Brave и попробуйте снова.',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': 'Разрешите уведомления для этого сайта (колокольчик в адресной строке), затем снова нажмите «Разрешить уведомления».',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': 'Не удаётся связаться с %s. На нём должна идти раздача AstraDrop, а устройства должны быть в одной сети Wi-Fi или этот компьютер — в его точке доступа.',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': 'После настройки %s сможет отправлять файлы на этот компьютер без касания. Придёт уведомление — нажмите на него, чтобы открыть файлы.',
@@ -335,6 +342,7 @@
       'Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.': '通知已关闭。请在“设置”→“通知”→“AstraDrop”中打开，然后重试。',
       "Couldn't set up notifications. Try again.": '无法设置通知，请重试。',
       'Paired phones': '已配对的手机',
+      'Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.': 'Brave 已关闭浏览器通知。请在 brave://settings/privacy 中打开“使用 Google 服务推送消息”，重启 Brave 后重试。',
       'Allow notifications for this site (the bell in the address bar), then click Allow notifications again.': '请允许此网站的通知（地址栏中的铃铛图标），然后再次点击“允许通知”。',
       'Can\'t reach %s. AstraDrop needs to be sharing on it, and both need the same Wi-Fi or this computer on its hotspot.': '无法连接 %s。它上面的 AstraDrop 需要正在共享，并且两者需要连接同一 Wi-Fi，或让这台电脑连接它的热点。',
       'Once this is set up, %s can send files to this computer without a tap. You get a notification and click it to open the files.': '设置完成后，%s 可以免碰一碰向这台电脑发送文件。你会收到通知，点击即可打开文件。',
@@ -644,9 +652,15 @@
       if (e && e.message === 'later') { askLater(function () { var b = document.getElementById('allow'); if (b && pending) pair(b); }); return; }
       note = e && e.message === 'denied'
         ? (desk ? t("Notifications are blocked. Allow them for this site in the browser, then try again.") : t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.'))
-        : t("Couldn't set up notifications. Try again.");
+        : failText(e);
       render();
     });
+  }
+
+  /** Why the subscription failed, in words that say what to do (Brave has push messaging off by default). */
+  function failText(e) {
+    if (navigator.brave) return t('Brave has browser notifications off. Turn on "Use Google services for push messaging" in brave://settings/privacy, restart Brave, then try again.');
+    return t("Couldn't set up notifications. Try again.") + (e && e.name && e.name !== 'Error' ? ' (' + e.name + ')' : '');
   }
 
   /**
@@ -700,7 +714,7 @@
         ? (desk ? t("Notifications are blocked. Allow them for this site in the browser, then try again.") : t('Notifications are off. Turn them on in Settings → Notifications → AstraDrop, then try again.'))
         : e && e.message === 'far'
           ? cant(p.n || 'Android')
-          : t("Couldn't set up notifications. Try again.");
+          : failText(e);
       render();
     });
   }
