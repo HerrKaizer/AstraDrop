@@ -26,5 +26,8 @@ self.addEventListener('notificationclick', function (e) {
   // which left the user on the setup page with no files), so open ours and let it go on from there
   var home = new URL('../../', self.registration.scope);
   if (/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\//.test(u)) home.search = 'go=' + encodeURIComponent(u) + (/^[a-z]{2}$/.test(l) ? '&l=' + l : '') + (/^[A-Za-z0-9]{1,40}$/.test(a) ? '&a=' + a : '');
+  // Windows, Linux, ChromeOS: the browser opens the phone's page itself (a Mac may be an iPad, so it goes the iPhone way)
+  var pc = /Windows|Linux|CrOS/.test(self.navigator.userAgent) && !/Android/.test(self.navigator.userAgent);
+  if (pc && home.search) { e.waitUntil(self.clients.openWindow(u)); return; }
   e.waitUntil(self.clients.openWindow(home.href));
 });
