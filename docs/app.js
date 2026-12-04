@@ -10,6 +10,7 @@
 
   var L = {
     de: {
+      'Open here instead': 'Stattdessen hier öffnen',
       'Opening the files…': 'Dateien werden geöffnet …',
       'Open files': 'Dateien öffnen',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Von deinem Android-Handy. Beide müssen im selben WLAN oder im Hotspot des Handys sein.',
@@ -38,6 +39,7 @@
       'Setting up…': 'Wird eingerichtet …'
     },
     es: {
+      'Open here instead': 'Abrir aquí',
       'Opening the files…': 'Abriendo los archivos…',
       'Open files': 'Abrir archivos',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Desde tu teléfono Android. Ambos deben estar en la misma Wi-Fi o en el punto de acceso del teléfono.',
@@ -66,6 +68,7 @@
       'Setting up…': 'Configurando…'
     },
     fr: {
+      'Open here instead': 'Ouvrir ici',
       'Opening the files…': 'Ouverture des fichiers…',
       'Open files': 'Ouvrir les fichiers',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Depuis votre téléphone Android. Les deux doivent être sur le même Wi-Fi ou le partage de connexion du téléphone.',
@@ -94,6 +97,7 @@
       'Setting up…': 'Configuration…'
     },
     it: {
+      'Open here instead': 'Apri qui',
       'Opening the files…': 'Apertura dei file…',
       'Open files': 'Apri i file',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Dal tuo telefono Android. Devono essere sulla stessa Wi-Fi o sull\'hotspot del telefono.',
@@ -122,6 +126,7 @@
       'Setting up…': 'Configurazione…'
     },
     pl: {
+      'Open here instead': 'Otwórz tutaj',
       'Opening the files…': 'Otwieranie plików…',
       'Open files': 'Otwórz pliki',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Z Twojego telefonu z Androidem. Oba muszą być w tej samej sieci Wi-Fi lub w hotspocie telefonu.',
@@ -150,6 +155,7 @@
       'Setting up…': 'Konfigurowanie…'
     },
     pt: {
+      'Open here instead': 'Abrir aqui',
       'Opening the files…': 'Abrindo os arquivos…',
       'Open files': 'Abrir arquivos',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'Do seu celular Android. Os dois precisam estar no mesmo Wi-Fi ou no roteador do celular.',
@@ -178,6 +184,7 @@
       'Setting up…': 'Configurando…'
     },
     ru: {
+      'Open here instead': 'Открыть здесь',
       'Opening the files…': 'Открываем файлы…',
       'Open files': 'Открыть файлы',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': 'С вашего Android-телефона. Оба должны быть в одной сети Wi-Fi или в точке доступа телефона.',
@@ -206,6 +213,7 @@
       'Setting up…': 'Настройка…'
     },
     zh: {
+      'Open here instead': '在此打开',
       'Opening the files…': '正在打开文件…',
       'Open files': '打开文件',
       'From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.': '来自你的安卓手机。两部手机需要在同一 Wi-Fi 或手机热点下。',
@@ -277,18 +285,19 @@
   var params = new URLSearchParams(location.search);
   // from a notification: the Android phone's page, only ever an address on the local network
   var go = params.get('go');
-  if (go && !/^https?:\/\/(10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+(:\d+)?\//.test(go)) go = null;
+  if (go && !/^https?:\/\/((10|172\.(1[6-9]|2\d|3[01])|192\.168)\.[0-9.]+|(10|172-(1[6-9]|2\d|3[01])|192-168)-[0-9-]+\.local-ip\.sh)(:\d+)?\//.test(go)) go = null;
   if (params.has('go')) history.replaceState(null, '', location.pathname);
   var fromHash = parse(location.hash.slice(1));
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   var pending = fromHash || parse(getCookie());
   if (pending && used().indexOf(pending.c) >= 0) pending = null;
   var note = '';
+  var done = false;
 
   // back from the Android phone after pairing (its page links here with ?paired=1 or 0)
   if (params.has('paired')) {
     var last = localStorage.getItem('last');
-    if (params.get('paired') === '1') note = t('All set');
+    if (params.get('paired') === '1') { note = t('All set'); done = true; }
     else {
       note = t('That setup link has expired. Tap Set up on the Android phone\'s page again.');
       if (last) savePhones(phones().filter(function (p) { return p.a !== last; }));
@@ -301,17 +310,20 @@
     if (go) {
       // in Safari itself (iOS 17+ opens x-safari-… there), not in the Home Screen app's own
       // browser sheet, whose ✕ sits right above the page's and closes everything
-      var target = iosMajor >= 17 ? 'x-safari-' + go : go;
+      var here = go;
+      var target = iosMajor >= 17 && /^https:/.test(go) ? 'x-safari-' + go : go;
       app.innerHTML = '<div class="card"><h2>' + esc(t('Opening the files…')) + '</h2>' +
         '<p class="sub">' + esc(t('From your Android phone. Both need the same Wi-Fi or the phone\'s hotspot.')) + '</p>' +
-        '<a class="btn" href="' + esc(target) + '">' + esc(t('Open files')) + '</a></div>';
+        '<a class="btn" href="' + esc(target) + '">' + esc(t('Open files')) + '</a>' +
+        (target !== here ? '<p class="sub"><a class="lnk" href="' + esc(here) + '">' + esc(t('Open here instead')) + '</a></p>' : '') + '</div>';
       go = null;
       setTimeout(function () { location.href = target; }, 60);
       return;
     }
     var h = '';
     if (!standalone) h += safariView(); else h += appView();
-    if (note) h += '<p class="msg">' + esc(note) + '</p>';
+    if (note && done) h = '<div class="card"><h2>✓ ' + esc(note) + '</h2><p class="sub">' + esc(t('When one of them sends you files, a notification appears. Both phones need internet, and the same Wi-Fi or the phone\'s hotspot.')) + '</p></div>' + h;
+    else if (note) h += '<p class="msg">' + esc(note) + '</p>';
     app.innerHTML = h;
     bind();
   }
