@@ -8,7 +8,7 @@ Hold an *iPhone* against the back of your *Android* and Safari opens your photos
 
 **[⬇ Download the latest version](https://github.com/HerrKaizer/AstraDrop/releases/latest)** (the `.apk` file under *Assets*)
 
-> Made on a vivo X300 Ultra with OriginOS 7, and also tested on a Xiaomi phone with HyperOS and a Tecno phone. AstraDrop is built for any Android 13+ phone, but most brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
+> Made on a vivo X300 Ultra with OriginOS 7, and also tested on a Xiaomi phone with HyperOS and a Tecno phone. AstraDrop is built for any Android 13+ phone, but some brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
 
 ## Why AstraDrop
 
