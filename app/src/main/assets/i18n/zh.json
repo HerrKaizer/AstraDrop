@@ -615,5 +615,6 @@
   "Automatic": "自动",
   "Full": "完整",
   "Lighter": "轻量",
-  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "轻量玻璃让图形芯片较弱的手机滚动依然流畅。“自动”会根据本机芯片选择。"
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "轻量玻璃让图形芯片较弱的手机滚动依然流畅。“自动”会根据本机芯片选择。",
+  "Without Autopilot, a quiet notification stays while AstraDrop waits. Long-press it to hide it, or set up Autopilot to do without it.": "未使用自动模式时，AstraDrop 等待期间会保留一条静默通知。长按即可隐藏，或设置自动模式，就不再需要它。"
 }

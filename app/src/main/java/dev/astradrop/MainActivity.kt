@@ -3258,6 +3258,19 @@ class MainActivity : Activity() {
         sharingCard.addView(label("While sharing is off, a paired iPhone or computer on the same Wi-Fi can ask to send you files. Keeps a small helper running, which uses a little battery. Needs HTTPS for Photos.", 12.5f, p.sub).apply {
             setPadding(2.dp, 6.dp, 0, 0); setLineSpacing(0f, 1.12f)
         })
+        // without Autopilot the helper needs Android's notification; say how to hide it or do without it
+        val wakeHint = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Without Autopilot, a quiet notification stays while AstraDrop waits. Long-press it to hide it, or set up Autopilot to do without it.", 12.5f, p.sub).apply {
+                setPadding(2.dp, 6.dp, 0, 0); setLineSpacing(0f, 1.12f)
+            })
+            addView(smallPill("Set up Autopilot") { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = 10.dp })
+        }
+        fun wakeHintShown() = WakePref.on(this) && !KnockService.usesA11y(this)
+        wakeHint.visibility = if (wakeHintShown()) View.VISIBLE else View.GONE
+        settingRefresh += { wakeHint.visibility = if (wakeHintShown()) View.VISIBLE else View.GONE }
+        sharingCard.addView(wakeHint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         sharingCard.addView(settingRow(t("Background reliability"), {
             val pm = getSystemService(android.os.PowerManager::class.java)
             if (pm.isIgnoringBatteryOptimizations(packageName)) t("Unrestricted") else t("Restricted")

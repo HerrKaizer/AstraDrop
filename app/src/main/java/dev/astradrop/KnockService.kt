@@ -177,9 +177,12 @@ class KnockService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!wanted(this) || AstraDropA11y.instance != null) { stopSelf(); return START_NOT_STICKY }
         channels(this)
+        // started as a foreground service, so it must go foreground even to stop at once (else Android ends AstraDrop)
         startForeground(NOTIF_ID, standby(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (!wanted(this) || usesA11y(this)) {
+            stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY
+        }
         running = true
         if (host?.ctx !== this) { host?.close(); host = Knocker(this) }
         host?.listen()
@@ -217,6 +220,9 @@ class KnockService : Service() {
         /** On, HTTPS on, and a paired device that can knock (paired since 2.24, so it has a secret). */
         fun wanted(ctx: Context) = WakePref.on(ctx) && TlsPref.on(ctx) && PushPeers.all(ctx).any { it.secret.isNotEmpty() }
 
+        /** Autopilot keeps the listener in the accessibility service: no notification, ever. */
+        fun usesA11y(ctx: Context) = AstraDropA11y.instance != null || (AutoNfc.setUp(ctx) && Island.a11yEnabled(ctx))
+
         /** Starts or stops the listener to match the setting. Safe to call often, from anywhere it's allowed. */
         fun sync(ctx: Context) {
             tellEngine(ctx)
@@ -231,6 +237,16 @@ class KnockService : Service() {
                     // no notification needed: the accessibility service keeps AstraDrop running
                     a11y != null -> {
                         if (host?.ctx !== a11y) { host?.close(); host = Knocker(a11y) }
+                        host?.listen()
+                        if (running) ctx.stopService(Intent(ctx, KnockService::class.java))
+                    }
+                    // Autopilot, with the accessibility service switched on but not bound (still starting,
+                    // or marked crashed after a swipe from recents): listen from the app itself, no
+                    // notification. The service takes over when it binds, and if AstraDrop is killed the
+                    // engine rebinds the service, which starts AstraDrop again.
+                    usesA11y(ctx) -> {
+                        val app = ctx.applicationContext
+                        if (host == null || host?.ctx is KnockService) { host?.close(); host = Knocker(app) }
                         host?.listen()
                         if (running) ctx.stopService(Intent(ctx, KnockService::class.java))
                     }
