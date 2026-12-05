@@ -615,5 +615,6 @@
   "Automatic": "Automático",
   "Full": "Completo",
   "Lighter": "Mais leve",
-  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "O vidro mais leve mantém a rolagem suave em celulares com chip gráfico mais lento. \"Automático\" escolhe pelo chip deste celular."
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "O vidro mais leve mantém a rolagem suave em celulares com chip gráfico mais lento. \"Automático\" escolhe pelo chip deste celular.",
+  "Without Autopilot, a quiet notification stays while AstraDrop waits. Long-press it to hide it, or set up Autopilot to do without it.": "Sem o Piloto automático, fica uma notificação silenciosa enquanto o AstraDrop espera. Toque e segure para ocultá-la, ou configure o Piloto automático para dispensá-la."
 }
