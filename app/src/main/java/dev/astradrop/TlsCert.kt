@@ -25,7 +25,7 @@ object TlsPref {
 /**
  * HTTPS for a phone on a home network, with nothing to install on the iPhone:
  * local-ip.sh publishes a real Let's Encrypt certificate for *.local-ip.sh, and
- * its DNS maps a name like 192-168-0-103.local-ip.sh to that IP. Safari then sees
+ * its DNS maps a name like 192-168-1-23.local-ip.sh to that IP. Safari then sees
  * an ordinary secure site, which unlocks the share sheet's «Save N Images».
  *
  * The certificate's key is public by design, so this only protects against
@@ -36,7 +36,7 @@ object TlsCert {
     private const val BASE = "https://local-ip.sh"
     private const val RENEW_MS = 20L * 24 * 60 * 60 * 1000
 
-    /** Host name that resolves to [ip] (192.168.0.103 -> 192-168-0-103.local-ip.sh). */
+    /** Host name that resolves to [ip] (192.168.1.23 -> 192-168-1-23.local-ip.sh). */
     fun hostFor(ip: String) = ip.replace('.', '-') + ".local-ip.sh"
 
     /** Builds the server's TLS context, downloading the certificate if needed. Call off the main thread. */

@@ -346,12 +346,12 @@ class QuickShareProtocolTest {
 
     @Test
     fun selfServiceFilterDetectsOwnNameEndpointAndLocalIps() {
-        val localIps = setOf("127.0.0.1", "192.168.0.101")
+        val localIps = setOf("127.0.0.1", "192.168.1.20")
         assertTrue(
             QsEngine.isSelfService(
                 rawName = "I1234567890AAA",
                 peerEndpointId = "OTHR",
-                peerHost = "192.168.0.55",
+                peerHost = "192.168.1.55",
                 localInstanceName = "I1234567890AAA",
                 registeredInstanceName = "",
                 localEndpointId = "ABCD",
@@ -362,7 +362,7 @@ class QuickShareProtocolTest {
             QsEngine.isSelfService(
                 rawName = "I1234567890AAA (1)",
                 peerEndpointId = "OTHR",
-                peerHost = "192.168.0.55",
+                peerHost = "192.168.1.55",
                 localInstanceName = "I1234567890AAA",
                 registeredInstanceName = "I1234567890AAA (1)",
                 localEndpointId = "ABCD",
@@ -373,7 +373,7 @@ class QuickShareProtocolTest {
             QsEngine.isSelfService(
                 rawName = "I9999999999AAA",
                 peerEndpointId = "ABCD",
-                peerHost = "192.168.0.55",
+                peerHost = "192.168.1.55",
                 localInstanceName = "I1234567890AAA",
                 registeredInstanceName = "I1234567890AAA",
                 localEndpointId = "ABCD",
@@ -395,7 +395,7 @@ class QuickShareProtocolTest {
             QsEngine.isSelfService(
                 rawName = "I9999999999AAA",
                 peerEndpointId = "OTHR",
-                peerHost = "192.168.0.101",
+                peerHost = "192.168.1.20",
                 localInstanceName = "I1234567890AAA",
                 registeredInstanceName = "I1234567890AAA",
                 localEndpointId = "ABCD",
@@ -406,7 +406,7 @@ class QuickShareProtocolTest {
             QsEngine.isSelfService(
                 rawName = "I9999999999AAA",
                 peerEndpointId = "OTHR",
-                peerHost = "192.168.0.55",
+                peerHost = "192.168.1.55",
                 localInstanceName = "I1234567890AAA",
                 registeredInstanceName = "I1234567890AAA",
                 localEndpointId = "ABCD",

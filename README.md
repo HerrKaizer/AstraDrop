@@ -105,7 +105,7 @@ AstraDrop collects **no data**: *no accounts, no analytics, no ads or tracking*.
 
 - The phone runs its own **HTTP server** (and an HTTPS one when available) and serves a page with a random link.
 - **NFC:** AstraDrop emulates an NFC Forum Type 4 tag (host card emulation, AID `D2760000850101`) that holds the link. The iPhone reads it like any NFC tag and opens Safari. AstraDrop asks to be the preferred service only while it's on screen, so it never fights payment apps.
-- **HTTPS:** [local-ip.sh](https://local-ip.sh) maps names like `192-168-0-103.local-ip.sh` to local addresses and publishes a matching Let's Encrypt certificate. With it, Safari treats the page as secure and lets it save straight to Photos.
+- **HTTPS:** [local-ip.sh](https://local-ip.sh) maps names like `192-168-1-23.local-ip.sh` to local addresses and publishes a matching Let's Encrypt certificate. With it, Safari treats the page as secure and lets it save straight to Photos.
 
 ### Quick Share
 
