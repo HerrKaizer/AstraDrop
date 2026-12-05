@@ -33,8 +33,8 @@ android {
         targetSdk = 35
         // Conscrypt's native TLS library (SolEngine pairing): phone CPUs only.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        versionCode = 161
-        versionName = "3.1.1"
+        versionCode = 183
+        versionName = "3.6.1"
     }
 
     signingConfigs {

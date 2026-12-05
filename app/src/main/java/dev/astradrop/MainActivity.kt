@@ -138,7 +138,7 @@ class MainActivity : Activity() {
     private val removeArrow by lazy { ArrowDrawable() }
     private var compressProgressText = ""
     private var sendActions: android.view.ViewGroup? = null
-    private var compressMenu: android.widget.PopupWindow? = null
+    private var compressMenu: PopMenu? = null
     private lateinit var compressBox: LinearLayout
     private lateinit var compressStatus: TextView
     private lateinit var compressBar: android.widget.ProgressBar
@@ -260,6 +260,7 @@ class MainActivity : Activity() {
         setTheme(if (Look.isDark(this)) android.R.style.Theme_DeviceDefault_NoActionBar else android.R.style.Theme_DeviceDefault_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         Look.lockPhonePortrait(this)
+        Lite.load(this)
         if (savedInstanceState != null) {
             userStopped = savedInstanceState.getBoolean("userStopped", false)
             qsUserStopped = savedInstanceState.getBoolean("qsUserStopped", false)
@@ -302,7 +303,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacks(compressTick)
-        compressMenu?.dismiss()
+        compressMenu?.dismissNow()
         compressMenu = null
         backSelectCb?.let {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
@@ -359,7 +360,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         main.removeCallbacks(compressTick)
-        compressMenu?.dismiss()
+        compressMenu?.dismissNow()
         compressMenu = null
         ShareState.uiVisible = false
         Visits.touch()
@@ -969,7 +970,6 @@ class MainActivity : Activity() {
     }
 
     private fun toggleQuickShare() {
-        pauseSmooth(600L)
         qsUserStopped = !qsUserStopped
         if (qsUserStopped) {
             qsOfferDialog?.dismiss()
@@ -981,6 +981,32 @@ class MainActivity : Activity() {
             syncQuickShareRunning()
         }
         renderAndroidTab()
+        animateQsSwap(qsUserStopped)
+    }
+
+    /**
+     * Start/Stop Quick Share: the hero glides like the iPhone card (its layout transitions slide
+     * Wi-Fi / Bluetooth up and down as the Start button comes and goes); "Nearby devices" dims
+     * (veil fades in) or brightens (veil fades out) alongside.
+     */
+    private fun animateQsSwap(stopped: Boolean) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        qsPeersCardView?.let { pc ->
+            val to = if (stopped) 0.28f else 1f
+            val from = if (stopped) 1f else 0.28f
+            for (i in 0 until pc.childCount) pc.getChildAt(i).apply {
+                animate().cancel(); alpha = from
+                animate().alpha(to).setStartDelay(0L).setDuration(320L).setInterpolator(ease).start()
+            }
+        }
+        qsPeersScrim?.apply {
+            animate().cancel()
+            visibility = View.VISIBLE
+            alpha = if (stopped) 0f else 1f
+            animate().alpha(if (stopped) 1f else 0f).setStartDelay(0L).setDuration(320L).setInterpolator(ease)
+                .withEndAction { if (!qsUserStopped) visibility = View.GONE; alpha = 1f }.start()
+        }
     }
 
     private fun onQsWifiTile() {
@@ -1985,7 +2011,7 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        lateinit var pw: android.widget.PopupWindow
+        lateinit var pw: PopMenu
         fun addItem(title: String, enabled: Boolean = true, onClick: () -> Unit) {
             if (menu.childCount > 0) {
                 menu.addView(View(this).apply { setBackgroundColor(alpha(p.fg, 0.08f)) },
@@ -2016,7 +2042,7 @@ class MainActivity : Activity() {
             setPadding(14.dp, 8.dp, 14.dp, 16.dp)
             addView(menu, FrameLayout.LayoutParams(menuW, WRAP_CONTENT))
         }
-        pw = android.widget.PopupWindow(wrap, WRAP_CONTENT, WRAP_CONTENT, true).apply {
+        pw = PopMenu(wrap, menu).apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             isOutsideTouchable = true
             elevation = 0f
@@ -2035,12 +2061,8 @@ class MainActivity : Activity() {
         val up = at[1] + anchor.height + 2.dp + wrap.measuredHeight > limit && at[1] - wrap.measuredHeight > 0
         if (up) pw.showAsDropDown(anchor, -10.dp, -(anchor.height + wrap.measuredHeight) + 6.dp)
         else pw.showAsDropDown(anchor, -10.dp, 2.dp)
-        menu.pivotX = 0f
-        menu.pivotY = if (up) menu.measuredHeight.toFloat() else 0f
-        menu.alpha = 0f
-        menu.scaleX = 0.94f
-        menu.scaleY = 0.94f
-        menu.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140L).setInterpolator(DecelerateInterpolator(2f)).start()
+        // grows out of the tile it was opened from (its middle), from below or above
+        pw.popIn((anchor.width / 2f - 4.dp).coerceIn(0f, menuW.toFloat()), if (up) menu.measuredHeight.toFloat() else 0f)
     }
 
     private fun updateSelectionUi() {
@@ -2107,18 +2129,12 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Big swaps (a tab switch, Quick Share stopped or started) snap into place: gliding them made
+     * Big swaps (a tab switch) snap into place: gliding them made
      * the page jump while it slid in, and nested transitions left the hero's rows overlapping.
      */
     private fun resumeSmooth() {
         smoothPausedUntil = 0L
         applySmooth()
-    }
-
-    private fun pauseSmooth(ms: Long) {
-        smoothPausedUntil = android.os.SystemClock.uptimeMillis() + ms
-        applySmooth()
-        main.postDelayed({ applySmooth() }, ms + 16)
     }
 
     private fun smoothLayout(v: android.view.ViewGroup) {
@@ -3064,15 +3080,37 @@ class MainActivity : Activity() {
             clipChildren = false; clipToPadding = false
         }
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        titleRow.addView(settingsCardTitle("Autopilot").apply {
+        val autoTitle = settingsCardTitle("Autopilot").apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        })
-        titleRow.addView(label("EXTRA", 10.5f, p.link, bold = true).apply {
+        }
+        titleRow.addView(autoTitle)
+        val extraBadge = label("EXTRA", 10.5f, p.link, bold = true).apply {
             letterSpacing = 0.08f
+            maxLines = 1
             setPadding(8.dp, 3.dp, 8.dp, 3.dp)
             background = rounded(alpha(p.link, 0.14f), 10.dp)
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+        }
+        titleRow.addView(extraBadge, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
+        // Long translations ("Piloto automático", "Pilote automatique"): shrink the title a little, and drop the
+        // badge before the title would be cut; never wrap the badge onto two lines.
+        val titlePx = autoTitle.textSize
+        var fitW = 0
+        titleRow.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+            val w = r - l
+            if (w <= 0 || fitW == w) return@addOnLayoutChangeListener
+            fitW = w
+            val tp = android.text.TextPaint(autoTitle.paint).apply { textSize = titlePx }
+            val tw = tp.measureText(autoTitle.text.toString()).coerceAtLeast(1f)
+            val badgeW = extraBadge.paint.measureText(extraBadge.text.toString()) + extraBadge.paddingLeft + extraBadge.paddingRight + 8.dp
+            var scale = ((w - badgeW) / tw).coerceAtMost(1f)
+            val badge = scale >= 0.82f
+            if (!badge) scale = (w / tw).coerceIn(0.72f, 1f)
+            titleRow.post {
+                autoTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, titlePx * scale)
+                extraBadge.visibility = if (badge) View.VISIBLE else View.GONE
+            }
+        }
         autoHead.addView(titleRow, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         autoBtn = ui.button("", filled = true, size = 15f, radius = 20) { onAutoButton() }.apply {
             maxLines = 1
@@ -3150,11 +3188,23 @@ class MainActivity : Activity() {
                 if (Look.isDark(this) != wasDark) main.postDelayed({ recreate() }, 260)
             }
         }, LinearLayout.LayoutParams(MATCH_PARENT, 44.dp).apply { topMargin = 12.dp })
+        val glassNames = arrayOf(t("Automatic"), t("Full"), t("Lighter"))
+        appearance.addView(settingRow(t("Glass effects"), {
+            val m = Lite.mode(this)
+            if (m == Lite.AUTO) glassNames[0] + " · " + (if (Lite.autoIsLight(this)) glassNames[2] else glassNames[1]) else glassNames[m]
+        }) {
+            ui.choose(t("Glass effects"), glassNames.toList(), Lite.mode(this)) { i ->
+                if (Lite.setMode(this, i)) main.postDelayed({ recreate() }, 200) else render()
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 18.dp })
+        appearance.addView(label("Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.", 12.5f, p.sub).apply {
+            setPadding(2.dp, 6.dp, 0, 0); setLineSpacing(0f, 1.12f)
+        })
         appearance.addView(settingRow(t("App language"), { I18n.name(I18n.saved(this)) }) {
             ui.choose(t("App language"), I18n.CHOICES.map { I18n.name(it) }, I18n.CHOICES.indexOf(I18n.saved(this))) { i ->
                 I18n.setApp(this, I18n.CHOICES[i]); recreate()
             }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 18.dp })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 14.dp })
         appearance.addView(settingRow(t("Web page language"), { I18n.webName(I18n.savedWeb(this)) }) {
             val opts = I18n.WEB_CHOICES
             ui.choose(t("Web page language"), opts.map { I18n.webName(it) }, opts.indexOf(I18n.savedWeb(this))) { i ->
@@ -3295,7 +3345,7 @@ class MainActivity : Activity() {
         helpFlow.addView(smallPill("Check for updates") { checkUpdates(manual = true) })
         helpFlow.addView(smallPill("About & licenses") { showAbout() })
         helpCard.addView(helpFlow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = 12.dp })
-        setPage.addView(helpCard, cardParams())
+        setPage.addView(helpCard, cardParams().apply { topMargin = 24.dp })
 
         // for bug reports from other phones: one block to paste into a GitHub issue
         setPage.addView(LinearLayout(this).apply {
@@ -3982,13 +4032,15 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label("Fast hotspot", 15f, p.fg, bold = true))
+        // Long translations: the title gives up width (and wraps), the badge stays on one line.
+        head.addView(label("Fast hotspot", 15f, p.fg, bold = true), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1f))
         head.addView(label("BETA", 10.5f, p.link, bold = true).apply {
+            setSingleLine(); maxLines = 1
             letterSpacing = 0.08f
             setPadding(8.dp, 3.dp, 8.dp, 3.dp)
             background = rounded(alpha(p.link, 0.14f), 10.dp)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = 8.dp })
-        col.addView(head)
+        col.addView(head, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         col.addView(label("Keeps the hotspot on fast 5 GHz on phones that would put it on 2.4 GHz while on Wi-Fi.", 12.5f, p.sub).apply {
             setPadding(0, 3.dp, 0, 0); setLineSpacing(0f, 1.12f)
         })
@@ -4045,7 +4097,11 @@ class MainActivity : Activity() {
             Engine.Start.NO_WIFI -> "Starts the next time this phone is on Wi-Fi (Android only allows it there). Until then, tap Tap to turn on NFC yourself."
             Engine.Start.NOT_PAIRED -> "The pairing was removed. Tap to set it up again."
             Engine.Start.DEV_OFF -> "Developer options were turned off. Tap to set it up again."
-            Engine.Start.WD_OFF, Engine.Start.FAILED -> "Couldn't start. Tap to try again."
+            Engine.Start.WD_OFF -> if (Engine.hasWss(this)) "Couldn't start. Tap to try again."
+                // Android turns Wireless debugging off after a reboot; without this permission we can't turn it back on
+                else if (Skin.kind == Skin.Kind.XIAOMI) "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options."
+                else "Wireless debugging is off. Tap to turn it on, then come back."
+            Engine.Start.FAILED -> "Couldn't start. Tap to try again."
             else -> if (Island.a11yEnabled(this)) ""
                 else "Optional: tap to allow the “NFC on / off” pill at the top of the screen (Accessibility)."
         }
@@ -4064,7 +4120,9 @@ class MainActivity : Activity() {
     private fun onAutoNote() {
         when (AutoNfc.lastStart) {
             Engine.Start.NOT_PAIRED, Engine.Start.DEV_OFF -> startActivity(Intent(this, SetupActivity::class.java))
-            Engine.Start.WD_OFF, Engine.Start.FAILED -> { AutoNfc.ensureEngine(this); toast("Starting…") }
+            Engine.Start.WD_OFF, Engine.Start.FAILED ->
+                if (AutoNfc.lastStart == Engine.Start.WD_OFF && !Engine.hasWss(this) && !Engine.wirelessDebuggingOn(this)) Nav.wirelessDebugging(this)
+                else { AutoNfc.ensureEngine(this); toast("Starting…") }
             Engine.Start.NO_WIFI -> {}
             else -> ui.dialog(
                 t("Allow NFC pill"),
@@ -4141,6 +4199,7 @@ class MainActivity : Activity() {
             t("Direct local Wi-Fi / hotspot file sharing between Android and iPhone/browser. No cloud, no account.") + "\n\n" +
             t("Open-source licenses:") + "\n" +
             "• Google Sans Flex — SIL Open Font License 1.1\n" +
+            "• Onest — SIL Open Font License 1.1\n" +
             "• ZXing Core — Apache License 2.0\n" +
             "• Conscrypt — Apache License 2.0\n" +
             "• libadb-android — GPL-3.0 / Apache License 2.0"
@@ -4410,7 +4469,7 @@ class MainActivity : Activity() {
                 titleLp.topMargin = wantTop
                 titleView.layoutParams = titleLp
             }
-            val key = "$topInset:$bottomInset:$titleH"
+            val key = "$topInset:$bottomInset:$titleH:${Lite.on}"
             if (key != lastKey) {
                 lastKey = key
                 val liftedBottom = (topInset + titleTopPx - liftPx + titleH).toFloat()
@@ -4482,18 +4541,21 @@ class MainActivity : Activity() {
         val vr = if (dark) 0x12 / 255f else 0.957f
         val vg = if (dark) 0x0D / 255f else 0.933f
         val vb = if (dark) 0x07 / 255f else 0.902f
+        val lite = Lite.on
         fun bandMask(band: Float): RenderEffect {
             val sh = RuntimeShader(HEADER_BLUR_MASK_SRC).apply {
                 setFloatUniform("yTop", yTop)
                 setFloatUniform("yEnd", yEnd)
                 setFloatUniform("fadeStart", fadeStart)
                 setFloatUniform("band", band)
-                setFloatUniform("passes", 3f)
+                setFloatUniform("passes", if (lite) 1f else 3f)
                 setFloatUniform("veil", vr, vg, vb)
             }
             return RenderEffect.createRuntimeShaderEffect(sh, "src")
         }
         val b0 = bandMask(0f)
+        if (lite) return RenderEffect.createBlendModeEffect(b0,
+            RenderEffect.createChainEffect(bandMask(1f), RenderEffect.createBlurEffect(20f * d, 20f * d, Shader.TileMode.CLAMP)), BlendMode.PLUS)
         val b1 = RenderEffect.createChainEffect(bandMask(1f), RenderEffect.createBlurEffect(5.5f * d, 5.5f * d, Shader.TileMode.CLAMP))
         val b2 = RenderEffect.createChainEffect(bandMask(2f), RenderEffect.createBlurEffect(11.5f * d, 11.5f * d, Shader.TileMode.CLAMP))
         val b3 = RenderEffect.createChainEffect(bandMask(3f), RenderEffect.createBlurEffect(18f * d, 18f * d, Shader.TileMode.CLAMP))
@@ -5268,8 +5330,9 @@ half4 main(float2 fc) {
     float s = t * 3.0;
     float w = 0.0;
     if (passes < 1.5) {
-        // one blur pass: sharp (band 0) fading into the single blurred copy (band 1)
-        w = band < 0.5 ? 1.0 - t : t;
+        // one blur pass (Lite): sharp (band 0) turning quickly into the single blurred copy (band 1)
+        float tl = clamp(t * 2.0, 0.0, 1.0);
+        w = band < 0.5 ? 1.0 - tl : tl;
     } else if (band < 0.5) {
         w = clamp(1.0 - s, 0.0, 1.0);
     } else if (band < 1.5) {
@@ -5283,6 +5346,8 @@ half4 main(float2 fc) {
     half4 c = src.eval(fc);
     float fu = clamp((fadeStart - fc.y) / max(fadeStart, 1.0), 0.0, 1.0);
     float soft = 0.25 * fu * fu * (3.0 - 2.0 * fu);
+    // Lite has no strong blur to hide the page under the title: fade it into the background instead
+    if (passes < 1.5) { float lu = clamp(u * 1.6, 0.0, 1.0); soft = 0.6 * lu * lu * (3.0 - 2.0 * lu); }
     half3 rgb = mix(c.rgb, half3(veil) * c.a, half(soft));
     return half4(rgb, c.a) * half(w);
 }

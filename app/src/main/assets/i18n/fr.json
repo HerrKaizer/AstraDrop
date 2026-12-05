@@ -608,5 +608,12 @@
   "Skip the tour?": "Passer la visite ?",
   "You can replay it anytime from Settings.": "Vous pourrez la revoir à tout moment dans les Paramètres.",
   "Or type its address on a computer": "Ou tapez son adresse sur un ordinateur",
-  "Connect": "Connecter"
+  "Connect": "Connecter",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "Le débogage sans fil est désactivé. Touchez pour l’activer. Pour que le Pilote automatique le fasse lui-même, activez aussi « Débogage USB (paramètres de sécurité) » dans les Options pour les développeurs.",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "Le débogage sans fil est désactivé. Touchez pour l’activer, puis revenez ici.",
+  "Glass effects": "Effets de verre",
+  "Automatic": "Automatique",
+  "Full": "Complet",
+  "Lighter": "Plus léger",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "Le verre plus léger garde un défilement fluide sur les téléphones à puce graphique plus lente. « Automatique » choisit selon la puce de ce téléphone."
 }

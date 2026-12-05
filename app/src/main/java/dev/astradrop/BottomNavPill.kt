@@ -112,7 +112,7 @@ internal class LiveGlassLayer(
         shadowRect.set(0f, 3f * d, w.toFloat(), h.toFloat() + 3f * d)
         canvas.drawRoundRect(shadowRect, r, r, shadowPaint)
 
-        val sources = if (canvas.isHardwareAccelerated) backdropSources() else emptyList()
+        val sources = if (canvas.isHardwareAccelerated && !dev.astradrop.Lite.on) backdropSources() else emptyList()
         if (sources.isNotEmpty()) {
             val nodeW = w + padRefr * 2
             val nodeH = h + padRefr * 2

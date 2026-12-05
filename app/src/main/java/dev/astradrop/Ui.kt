@@ -127,7 +127,7 @@ class Ui(val ctx: Context) {
         onNegative: (() -> Unit)? = null,
         onPositive: (() -> Unit)? = null,
     ): Dialog {
-        val d = Dialog(ctx)
+        val d = PopDialog(ctx)
         val blur = Build.VERSION.SDK_INT >= 31 &&
             ctx.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
         val cardW = minOf(ctx.resources.displayMetrics.widthPixels - 32.dp, 420.dp)
@@ -200,16 +200,13 @@ class Ui(val ctx: Context) {
         d.window?.apply {
             setBackgroundDrawable(GradientDrawable().apply { setColor(Color.TRANSPARENT) })
             setLayout(minOf(ctx.resources.displayMetrics.widthPixels - 4.dp, cardW + 28.dp), WRAP_CONTENT)
-            if (blur) {
-                addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                attributes = attributes.apply { blurBehindRadius = 22.dp }
-            }
-            setDimAmount(if (dark) 0.45f else 0.25f)
+            if (blur) addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            // the card, the dim and the blur behind move together (ours), not the system's window fade
+            setWindowAnimations(0)
             OverlayBackdrop.attach(decorView, ctx, strongBlur = true)
         }
+        d.setup(root, if (dark) 0.45f else 0.25f, if (blur) 22.dp else 0)
         d.show()
-        root.alpha = 0f; root.scaleX = 0.94f; root.scaleY = 0.94f
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200L).setInterpolator(DecelerateInterpolator(2f)).start()
         return d
     }
 
@@ -255,6 +252,120 @@ class Ui(val ctx: Context) {
         dlg = dialog(title, content = list, negative = "Cancel")
         return dlg
     }
+}
+
+/**
+ * A pop-up that comes in and goes out: the card springs up from a little smaller and lower with a
+ * slight overshoot as the screen behind dims and blurs, and on any close (a button, Back, a tap
+ * outside, code) it shrinks and fades away before the window goes.
+ */
+class PopDialog(ctx: Context) : Dialog(ctx) {
+    private var card: View? = null
+    private var dim = 0f
+    private var blurPx = 0
+    private var closing = false
+    private var backdrop: android.animation.ValueAnimator? = null
+
+    fun setup(card: View, dim: Float, blurPx: Int) {
+        this.card = card; this.dim = dim; this.blurPx = blurPx
+    }
+
+    /** Dim and blur behind at [f] of full (0..1). */
+    private fun behind(f: Float) {
+        val w = window ?: return
+        w.attributes = w.attributes.apply {
+            dimAmount = dim * f
+            if (blurPx > 0 && Build.VERSION.SDK_INT >= 31) blurBehindRadius = (blurPx * f).toInt()
+        }
+    }
+
+    private fun fadeBehind(to: Float, ms: Long, onEnd: (() -> Unit)? = null) {
+        backdrop?.cancel()
+        val from = (window?.attributes?.dimAmount ?: 0f) / dim.coerceAtLeast(0.001f)
+        backdrop = android.animation.ValueAnimator.ofFloat(from, to).apply {
+            duration = ms
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { behind(it.animatedValue as Float) }
+            if (onEnd != null) addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) = onEnd()
+            })
+            start()
+        }
+    }
+
+    override fun show() {
+        closing = false
+        behind(0f)
+        super.show()
+        val c = card ?: return
+        val d = c.resources.displayMetrics.density
+        c.alpha = 0f; c.scaleX = 0.86f; c.scaleY = 0.86f; c.translationY = 18f * d
+        c.animate().alpha(1f).setDuration(180L).setInterpolator(DecelerateInterpolator(1.5f)).start()
+        c.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(380L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.1f))
+            .start()
+        fadeBehind(1f, 260L)
+    }
+
+    override fun isShowing() = super.isShowing() && !closing
+
+    private fun realDismiss() = super.dismiss()
+
+    override fun dismiss() {
+        if (closing) return
+        val c = card
+        val act = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.take(12).filterIsInstance<Activity>().firstOrNull()
+        if (c == null || !super.isShowing() || act == null || act.isFinishing || act.isDestroyed) {
+            super.dismiss(); return
+        }
+        closing = true
+        c.animate().cancel()
+        c.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).translationY(6f * c.resources.displayMetrics.density)
+            .setDuration(170L).setInterpolator(android.view.animation.AccelerateInterpolator(1.4f))
+            .start()
+        fadeBehind(0f, 190L) {
+            runCatching { realDismiss() }
+        }
+    }
+}
+
+/**
+ * A floating menu that grows out of the spot it was opened from (with a slight overshoot) and
+ * shrinks back into it when closed. [card] is the menu's glass inside [content].
+ */
+class PopMenu(content: View, private val card: View) :
+    android.widget.PopupWindow(content, WRAP_CONTENT, WRAP_CONTENT, true) {
+    private var closing = false
+
+    init { animationStyle = 0 }
+
+    /** Call right after showing; the pivot is where it grows from, in [card]'s own pixels. */
+    fun popIn(pivotX: Float, pivotY: Float) {
+        card.pivotX = pivotX; card.pivotY = pivotY
+        card.alpha = 0f; card.scaleX = 0.55f; card.scaleY = 0.55f
+        card.animate().alpha(1f).setDuration(140L).setInterpolator(DecelerateInterpolator(1.5f)).start()
+        card.animate().scaleX(1f).scaleY(1f).setDuration(340L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(1.0f)).start()
+    }
+
+    override fun dismiss() {
+        if (closing) return
+        if (!isShowing) { super.dismiss(); return }
+        closing = true
+        card.animate().cancel()
+        card.animate().alpha(0f).scaleX(0.7f).scaleY(0.7f).setDuration(160L)
+            .setInterpolator(android.view.animation.AccelerateInterpolator(1.3f))
+            .withEndAction { runCatching { realDismiss() } }.start()
+    }
+
+    /** Gone at once (the screen is going away). */
+    fun dismissNow() {
+        card.animate().cancel()
+        closing = true
+        runCatching { realDismiss() }
+    }
+
+    private fun realDismiss() = super.dismiss()
 }
 
 /** ScrollView that wraps its content cleanly and caps height at [maxHeightPx] so dialogs resize dynamically. */

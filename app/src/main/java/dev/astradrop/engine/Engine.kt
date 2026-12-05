@@ -157,7 +157,7 @@ object Engine {
             val m = manager(app)
             m.setTimeout(10, TimeUnit.SECONDS)
             if (m.isConnected) runCatching { m.disconnect() }
-            val p = if (port > 0 && LocalAdb.isPortInUse(port)) port else LocalAdb.findPort(app, LocalAdb.TLS_CONNECT, 8000)
+            val p = if (port > 0 && LocalAdb.isPortInUse(port)) port else LocalAdb.findPort(app, LocalAdb.TLS_CONNECT, 8000).takeIf { it > 0 } ?: LocalAdb.scanConnectPort()
             if (p <= 0 || !m.connect(LocalAdb.HOST, p)) error("no Wireless debugging")
             setPaired(app, true)
             try {

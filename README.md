@@ -8,7 +8,7 @@ Hold an *iPhone* against the back of your *Android* and Safari opens your photos
 
 **[⬇ Download the latest version](https://github.com/HerrKaizer/AstraDrop/releases/latest)** (the `.apk` file under *Assets*)
 
-> Made and tested on a vivo X300 Ultra with OriginOS 7. AstraDrop is built for any Android 13+ phone, but other brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
+> Made on a vivo X300 Ultra with OriginOS 7, and also tested on a Xiaomi phone with HyperOS and a Tecno phone. AstraDrop is built for any Android 13+ phone, but most brands haven't been tested yet. If something doesn't work on yours, see [Something doesn't work](#something-doesnt-work).
 
 ## Why AstraDrop
 
@@ -21,6 +21,7 @@ Hold an *iPhone* against the back of your *Android* and Safari opens your photos
 - **Android and Windows too.** The *Android* tab sends to nearby Android phones and Windows PCs with **Quick Share**, over Wi-Fi and Bluetooth.
 - **Computers.** Any computer types a short address into its browser and enters a one-time code.
 - **No tap next time.** Pair an iPhone or computer once: tap its tile in AstraDrop and it gets a notification that opens your files.
+- **Smooth on any phone.** Phones with a slower graphics chip get a lighter glass look by themselves, so scrolling stays smooth. Change it under Settings → *Glass effects*.
 - **Private by design.** Your files go from phone to phone over your own network. Nothing is uploaded anywhere.
 
 ## Autopilot: less tapping
@@ -118,7 +119,7 @@ Paired devices use standard Web Push (RFC 8030/8291/8292), sent straight from th
 
 Normal apps can't switch NFC, start the hotspot or grant themselves permissions. The **shell user** (uid 2000, what `adb shell` runs as) can, and SolEngine gets there without root or a computer:
 
-1. During setup, AstraDrop pairs with the phone's **own** `adbd` over Wireless debugging (ADB over TLS), found over mDNS on `127.0.0.1`. The key stays in AstraDrop's private storage.
+1. During setup, AstraDrop pairs with the phone's **own** `adbd` over Wireless debugging (ADB over TLS), found over mDNS on `127.0.0.1` (or, where a phone hides that, by checking its own local ports for `adbd`). The key stays in AstraDrop's private storage.
 2. Over that connection it starts `AstraDaemon` from AstraDrop's own APK with `app_process`, as uid 2000. The daemon listens on `127.0.0.1:47331` and only answers AstraDrop (HMAC handshake).
 3. **NFC** goes through the NFC service, the **hotspot** through the tethering service, and **Fast hotspot** changes the hotspot band only while it runs. The user's band is kept on disk and put back, even after a reboot.
 4. After a reboot a background job restarts the engine as soon as the phone is on Wi-Fi (Android only allows Wireless debugging there). After an update the engine restarts itself from the new APK.
@@ -128,6 +129,6 @@ Android skins differ in where things are. `Skin.kt` keeps each brand's setup ste
 
 ## Credits
 
-- Font: **Google Sans Flex**, SIL Open Font License (`app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`)
+- Fonts: **Google Sans Flex** and, for Cyrillic, **Onest**, both SIL Open Font License (`app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`, `Onest-OFL.txt`)
 - Libraries: ZXing core, [libadb-android](https://github.com/MuntashirAkon/libadb-android), Conscrypt
 - Device names: Google Play's supported-devices list and [MobileModels](https://github.com/KHwang9883/MobileModels) (CC BY-NC-SA 4.0). The table built from them is shared under the same licence; see `app/src/main/assets/devices-NOTICE.txt`.

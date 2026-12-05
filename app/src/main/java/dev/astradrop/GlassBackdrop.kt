@@ -70,6 +70,29 @@ class GlassBackdrop(context: Context) : View(context) {
         set = cache[dark]
     }
 
+    // ---- Lite (slow GPU): a still photo, drawn as a plain bitmap; frosted panes use the blurred copies.
+    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val fadePaint = Paint()
+    private var fadeH = 0
+
+    /** The soft fade behind the title, which the full shader draws itself. */
+    private fun drawTitleFade(c: Canvas) {
+        val h = (200f * density).toInt()
+        if (fadeH != h) {
+            fadeH = h
+            val top = if (dark) Color.argb(115, 0, 0, 0) else Color.argb(77, 0xF4, 0xEE, 0xE6)
+            val clear = if (dark) Color.argb(0, 0, 0, 0) else Color.argb(0, 0xF4, 0xEE, 0xE6)
+            fadePaint.shader = android.graphics.LinearGradient(0f, 50f * density, 0f, h.toFloat(), top, clear, Shader.TileMode.CLAMP)
+        }
+        c.drawRect(0f, 0f, width.toFloat(), h.toFloat(), fadePaint)
+    }
+
+    /** Blurred wallpaper for a frosted pane at glass [level]; it spans this view's width. */
+    fun liteBitmap(level: Int): Bitmap? = (set ?: cache[dark])?.small?.getOrNull(level.coerceIn(0, 2))
+    /** How far down the photo the top of this view is (no parallax in Lite). */
+    fun liteShift(): Float = OFF_DP * density
+
+
     /** Glass panes that show this wallpaper re-draw with it. */
     fun register(v: View) { glass.add(v) }
 
@@ -79,6 +102,7 @@ class GlassBackdrop(context: Context) : View(context) {
      *  keeps moving all the way down and reaches its bottom exactly at the end of the page. */
     fun setScroll(y: Int, sv: android.view.ViewGroup? = null) {
         lastScroll = y
+        if (Lite.on) { if (parallax != 0f) { parallax = 0f; refresh() }; return }   // weak GPU: the wallpaper stays put
         if (sv != null && sv.childCount > 0) range = (sv.getChildAt(0).height - sv.height).coerceAtLeast(0)
         val w = set
         val max = if (w != null && width > 0)
@@ -120,7 +144,7 @@ class GlassBackdrop(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (set == null) set = cache[dark]
-        if (!canvas.isHardwareAccelerated) {
+        if (!canvas.isHardwareAccelerated || Lite.on) {
             canvas.drawColor(if (dark) DARK_BASE else LIGHT_BASE)
             val w = set
             if (w != null && width > 0 && height > 0) {
@@ -130,8 +154,9 @@ class GlassBackdrop(context: Context) : View(context) {
                     .coerceIn(0, (bm.height - srcH).coerceAtLeast(0))
                 val srcRect = android.graphics.Rect(0, srcTop, bm.width, (srcTop + srcH).coerceAtMost(bm.height))
                 val dstRect = android.graphics.Rect(0, 0, width, height)
-                canvas.drawBitmap(bm, srcRect, dstRect, null)
+                canvas.drawBitmap(bm, srcRect, dstRect, bmpPaint)
             }
+            if (Lite.on) drawTitleFade(canvas)
             return
         }
         applyWall(shader)
@@ -142,7 +167,7 @@ class GlassBackdrop(context: Context) : View(context) {
     private fun updateRunning() {
         // paused while a pop-up has focus: the window behind it would otherwise be re-drawn and
         // re-blurred under the pop-up every frame
-        val want = isAttachedToWindow && windowVisibility == VISIBLE && hasWindowFocus() && ValueAnimator.areAnimatorsEnabled()
+        val want = isAttachedToWindow && windowVisibility == VISIBLE && hasWindowFocus() && ValueAnimator.areAnimatorsEnabled() && !Lite.on
         if (want == running) return
         running = want
         lastFrame = 0L

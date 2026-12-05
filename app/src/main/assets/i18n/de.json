@@ -608,5 +608,12 @@
   "Skip the tour?": "Tour überspringen?",
   "You can replay it anytime from Settings.": "Du kannst sie jederzeit in den Einstellungen erneut ansehen.",
   "Or type its address on a computer": "Oder die Adresse am Computer eintippen",
-  "Connect": "Verbinden"
+  "Connect": "Verbinden",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "Debugging über WLAN ist aus. Tippe, um es einzuschalten. Damit der Autopilot das selbst kann, schalte in den Entwickleroptionen auch „USB-Debugging (Sicherheitseinstellungen)“ ein.",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "Debugging über WLAN ist aus. Tippe, um es einzuschalten, und komm dann zurück.",
+  "Glass effects": "Glaseffekte",
+  "Automatic": "Automatisch",
+  "Full": "Voll",
+  "Lighter": "Leichter",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "Leichteres Glas hält das Scrollen auf Handys mit schwächerem Grafikchip flüssig. „Automatisch“ wählt nach dem Chip dieses Handys."
 }

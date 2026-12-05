@@ -608,5 +608,12 @@
   "Skip the tour?": "Pular a apresentação?",
   "You can replay it anytime from Settings.": "Você pode vê-la de novo a qualquer momento nos Ajustes.",
   "Or type its address on a computer": "Ou digite o endereço dele num computador",
-  "Connect": "Conectar"
+  "Connect": "Conectar",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "A Depuração por Wi-Fi está desativada. Toque para ativar. Para o piloto automático fazer isso sozinho, ative também “Depuração USB (Configurações de segurança)” nas Opções do desenvolvedor.",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "A Depuração por Wi-Fi está desativada. Toque para ativar e depois volte aqui.",
+  "Glass effects": "Efeitos de vidro",
+  "Automatic": "Automático",
+  "Full": "Completo",
+  "Lighter": "Mais leve",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "O vidro mais leve mantém a rolagem suave em celulares com chip gráfico mais lento. \"Automático\" escolhe pelo chip deste celular."
 }

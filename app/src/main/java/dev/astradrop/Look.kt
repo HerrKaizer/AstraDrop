@@ -78,10 +78,26 @@ object Look {
         btn = Color.argb(175, 255, 255, 255), btnStroke = Color.argb(46, 0x2A, 0x20, 0x14),
     )
 
-    private val fonts = HashMap<Int, Typeface>()
-    fun font(ctx: Context, weight: Int): Typeface = fonts.getOrPut(weight) {
-        try {
-            Typeface.Builder(ctx.assets, "fonts/GoogleSansFlex.ttf").setFontVariationSettings("'wght' $weight").build()
-        } catch (_: Exception) { null } ?: Typeface.DEFAULT
+    private val fonts = HashMap<String, Typeface>()
+
+    /**
+     * Google Sans Flex at [weight]. It has no Cyrillic, so Cyrillic letters come from Onest (a close match,
+     * also variable) instead of the phone's own font; in Russian, Onest sets all the text so words don't mix two fonts.
+     */
+    fun font(ctx: Context, weight: Int): Typeface {
+        val ru = I18n.current() == "ru"
+        return fonts.getOrPut((if (ru) "ru:" else "") + weight) {
+            fun family(path: String) = android.graphics.fonts.FontFamily.Builder(
+                android.graphics.fonts.Font.Builder(ctx.assets, path).setFontVariationSettings("'wght' $weight").build()).build()
+            try {
+                val onest = family("fonts/Onest.ttf")
+                (if (ru) Typeface.CustomFallbackBuilder(onest)
+                    else Typeface.CustomFallbackBuilder(family("fonts/GoogleSansFlex.ttf")).addCustomFallback(onest))
+                    .setSystemFallback("sans-serif").build()
+            } catch (_: Exception) {
+                runCatching { Typeface.Builder(ctx.assets, "fonts/GoogleSansFlex.ttf").setFontVariationSettings("'wght' $weight").build() }.getOrNull()
+                    ?: Typeface.DEFAULT
+            }
+        }
     }
 }

@@ -322,8 +322,11 @@ class TourActivity : Activity() {
                 badgePill.addView(ui.label("•  " + I18n.t(s.badge), 11.5f, p.link, 640).apply { letterSpacing = 0.06f })
             }
             addView(badgePill, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = 8.dp })
-            addView(ui.label(s.title1, 26f, p.fg, 680).apply { letterSpacing = -0.02f })
-            addView(ui.label(s.title2, 26f, if (ui.dark) p.accent else p.link, 680).apply { letterSpacing = -0.02f },
+            // the title sits on the backdrop photo: in dark mode its light pampas grass is as bright as the
+            // text, so a soft dark halo keeps it readable
+            val halo: (android.widget.TextView) -> Unit = { if (ui.dark) it.setShadowLayer(10.dp.toFloat(), 0f, 1.dp.toFloat(), android.graphics.Color.argb(230, 0, 0, 0)) }
+            addView(ui.label(s.title1, 26f, p.fg, 680).apply { letterSpacing = -0.02f; halo(this) })
+            addView(ui.label(s.title2, 26f, if (ui.dark) p.accent else p.link, 680).apply { letterSpacing = -0.02f; halo(this) },
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = 12.dp })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
