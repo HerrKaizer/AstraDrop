@@ -608,5 +608,12 @@
   "Skip the tour?": "跳过导览？",
   "You can replay it anytime from Settings.": "你随时可以在设置中重新查看。",
   "Or type its address on a computer": "或者在电脑上输入它的地址",
-  "Connect": "连接"
+  "Connect": "连接",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "无线调试已关闭。点按即可开启。若要让自动模式自行开启，请在开发者选项中同时开启“USB 调试（安全设置）”。",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "无线调试已关闭。点按即可开启，然后回到这里。",
+  "Glass effects": "玻璃效果",
+  "Automatic": "自动",
+  "Full": "完整",
+  "Lighter": "轻量",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "轻量玻璃让图形芯片较弱的手机滚动依然流畅。“自动”会根据本机芯片选择。"
 }

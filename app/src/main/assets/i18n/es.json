@@ -608,5 +608,12 @@
   "Skip the tour?": "¿Saltar el recorrido?",
   "You can replay it anytime from Settings.": "Puedes volver a verlo cuando quieras desde Ajustes.",
   "Or type its address on a computer": "O escribe su dirección en un ordenador",
-  "Connect": "Conectar"
+  "Connect": "Conectar",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "La depuración inalámbrica está desactivada. Toca para activarla. Para que el Piloto automático lo haga solo, activa también «Depuración USB (ajustes de seguridad)» en Opciones para desarrolladores.",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "La depuración inalámbrica está desactivada. Toca para activarla y vuelve aquí.",
+  "Glass effects": "Efectos de cristal",
+  "Automatic": "Automático",
+  "Full": "Completo",
+  "Lighter": "Más ligero",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "El cristal más ligero mantiene fluido el desplazamiento en móviles con un chip gráfico más lento. «Automático» elige según el chip de este móvil."
 }

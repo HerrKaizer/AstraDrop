@@ -44,7 +44,6 @@ object Island {
     private var current: PillView? = null
     private val pending = ArrayList<Triple<String, Boolean, Boolean>>()   // wait for the current pill to go back in
     private var pendingCtx: Context? = null
-    @Volatile private var cachedFont: Typeface? = null
 
     /** How long a pill is out, from show() until it is back in the hole (spring 1.5 s + 3.5 s + 0.55 s). */
     const val SHOWN_MS = 5600L
@@ -78,9 +77,7 @@ object Island {
         }.onFailure { Log.w(TAG, "a11y self-enable failed", it) }.getOrDefault(false)
     }
 
-    private fun pillFont(ctx: Context): Typeface = cachedFont ?: runCatching {
-        Typeface.Builder(ctx.assets, "fonts/GoogleSansFlex.ttf").setFontVariationSettings("'wght' 560").build()
-    }.getOrNull()?.also { cachedFont = it } ?: Typeface.DEFAULT_BOLD
+    private fun pillFont(ctx: Context): Typeface = Look.font(ctx, 560)
 
     /** Live geometry in screen pixels, derived per display from WindowMetrics + DisplayCutout. */
     private data class Geo(
@@ -475,15 +472,23 @@ object Island {
             }
         }
 
-        private fun shown(t: String = text, limitW: Float = maxW): String {
+        /** Long translations shrink a little (down to 80%) before they get cut with "…". */
+        private fun fitSize(t: String, limitW: Float): Float {
+            val room = limitW - pad * 2 - icon - iconGap
             txt.textSize = g.textPx
+            val w = txt.measureText(t)
+            return if (w <= room || w <= 0f) g.textPx else g.textPx * maxOf(0.8f, room / w)
+        }
+
+        private fun shown(t: String = text, limitW: Float = maxW): String {
+            txt.textSize = fitSize(t, limitW)
             val room = limitW - pad * 2 - icon - iconGap
             return android.text.TextUtils.ellipsize(t, android.text.TextPaint(txt), maxOf(0f, room), android.text.TextUtils.TruncateAt.END).toString()
         }
 
         private fun fullWidth(t: String = text, limitW: Float = maxW): Float {
-            txt.textSize = g.textPx
-            return min(limitW, maxOf(g.pillH, pad + icon + iconGap + txt.measureText(shown(t, limitW)) + pad))
+            val sh = shown(t, limitW)   // leaves the fitted size set
+            return min(limitW, maxOf(g.pillH, pad + icon + iconGap + txt.measureText(sh) + pad))
         }
 
         /** Width now: between the old and the new text's while they swap. */
@@ -907,10 +912,10 @@ object Island {
                 m.moveTo(left + ic * 0.85f, by - ic * 0.35f); m.lineTo(left + ic * 0.15f, by + ic * 0.35f)
             }
             c.drawPath(m, mark)
-            txt.textSize = g.textPx
+            val sh = shown(t, limitW)   // sets the fitted size
             txt.alpha = a
             val fm = txt.fontMetrics
-            c.drawText(shown(t, limitW), left + ic + iconGap, by - (fm.ascent + fm.descent) / 2, txt)
+            c.drawText(sh, left + ic + iconGap, by - (fm.ascent + fm.descent) / 2, txt)
         }
 
         /**

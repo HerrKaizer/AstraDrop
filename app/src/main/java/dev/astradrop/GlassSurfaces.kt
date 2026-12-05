@@ -153,6 +153,50 @@ class LiquidGlass(
         shader.setFloatUniform("refr", 10f * density)
     }
 
+    // ---- Lite (slow GPU): plain frosted glass, no per-pixel shader. The top pane shows the pre-blurred
+    // wallpaper as a bitmap at its place on screen; panes inside it only add their tint (what's behind
+    // them is already frosted); a thin light rim stands in for the refracting edge.
+    private var liteOx = 0f
+    private var liteOy = 0f
+    private var liteBmp: Bitmap? = null
+    private var liteShader: BitmapShader? = null
+    private val liteMatrix = android.graphics.Matrix()
+    private val litePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val liteTint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tintColor }
+    private val liteRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = density
+        color = Color.argb(((if (dark) 0.22f else 0.45f) * shine * 255).toInt().coerceIn(0, 255), 255, 255, 255)
+    }
+    private val liteBase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // dark glass tames the bright wallpaper behind it a little (what the full shader's "tame" does)
+        color = if (dark) Color.argb(46, 0, 0, 0) else Color.argb(20, 255, 255, 255)
+    }
+
+    private fun drawLite(canvas: Canvas, wall: GlassBackdrop) {
+        if (level == 0) {
+            val bmp = wall.liteBitmap(level)
+            if (bmp != null && wall.width > 0) {
+                if (liteBmp !== bmp) {
+                    liteBmp = bmp
+                    liteShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
+                }
+                val k = wall.width / bmp.width.toFloat()
+                liteMatrix.setScale(k, k)
+                liteMatrix.postTranslate(-liteOx, -(liteOy + wall.liteShift()))
+                liteShader!!.setLocalMatrix(liteMatrix)
+                litePaint.shader = liteShader
+                canvas.drawPath(path, litePaint)
+                canvas.drawPath(path, liteBase)
+            } else canvas.drawPath(path, fallbackPaint)
+        }
+        canvas.drawPath(path, liteTint)
+        val i = liteRim.strokeWidth / 2
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawPath(path, liteRim)
+        canvas.restore()
+    }
+
     private fun host(): View? {
         var cb: Any? = callback
         while (cb is Drawable) cb = cb.callback
@@ -198,6 +242,7 @@ class LiquidGlass(
 
         val view = host()
         var sees = 0f
+        var liteWall: GlassBackdrop? = null
         if (view != null) {
             track(view)
             val content = view.rootView.findViewById<View>(android.R.id.content)
@@ -206,8 +251,14 @@ class LiquidGlass(
                 wall.register(view)
                 view.getLocationOnScreen(loc)
                 content.getLocationOnScreen(cloc)
-                wall.applyWall(shader)
-                shader.setFloatUniform("origin", (loc[0] - cloc[0] + b.left).toFloat(), (loc[1] - cloc[1] + b.top).toFloat())
+                if (Lite.on) {
+                    liteWall = wall
+                    liteOx = (loc[0] - cloc[0] + b.left).toFloat()
+                    liteOy = (loc[1] - cloc[1] + b.top).toFloat()
+                } else {
+                    wall.applyWall(shader)
+                    shader.setFloatUniform("origin", (loc[0] - cloc[0] + b.left).toFloat(), (loc[1] - cloc[1] + b.top).toFloat())
+                }
                 sees = 1f
             } else {
                 val overlay = OverlayBackdrop.forView(view)
@@ -223,10 +274,13 @@ class LiquidGlass(
                 }
             }
         }
-        if (sees == 0f) { GlassBackdrop.applyNone(shader); shader.setFloatUniform("origin", 0f, 0f) }
-        shader.setFloatUniform("hasBd", sees)
-        paint.shader = shader
-        canvas.drawRect(rect, paint)
+        if (liteWall != null) drawLite(canvas, liteWall) else {
+            if (sees == 0f) { GlassBackdrop.applyNone(shader); shader.setFloatUniform("origin", 0f, 0f) }
+            shader.setFloatUniform("hasBd", sees)
+            shader.setFloatUniform("frost", 0f)
+            paint.shader = shader
+            canvas.drawRect(rect, paint)
+        }
         strokePaint?.let { sp ->
             val rTop = minOf(topRadius, rect.width() / 2, rect.height() / 2)
             val rBot = minOf(radius, rect.width() / 2, rect.height() / 2)
@@ -316,6 +370,7 @@ uniform float rimSide;
 uniform float rimW;
 uniform float bandA;
 uniform float bandW;
+uniform float frost;
 
 float sdRR(float2 p, float2 b, float rTop, float rBot) {
     float r = p.y < 0.0 ? rTop : rBot;
@@ -336,7 +391,7 @@ half4 main(float2 fc) {
     // ends at depth == bevel; the band is < 0.1 % beyond 7 bandW, the rim far sooner), so skip the
     // edge normal, the refraction and the glow. Most of every pane is interior.
     float depth0 = -d;
-    if (depth0 > max(bevel, 7.0 * bandW) + 1.0) {
+    if (frost > 0.5 || depth0 > max(bevel, 7.0 * bandW) + 1.0) {
         float4 Q = float4(0.0);
         if (hasBd > 0.5) {
             float3 base = wall(origin + fc, blurDp);
@@ -347,6 +402,7 @@ half4 main(float2 fc) {
             Q = float4(base, 1.0);
         }
         Q = Q * (1.0 - tint.a) + float4(tint.rgb * tint.a, tint.a);
+        if (frost > 0.5) { float hh = clamp(rimA * 0.7 * exp(-depth0 / rimW) + bandA * exp(-depth0 / bandW), 0.0, 1.0); Q = Q * (1.0 - hh) + float4(hh); }
         return half4(Q * cov);
     }
 

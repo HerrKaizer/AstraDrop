@@ -50,6 +50,47 @@ object LocalAdb {
         return info.port > 0 && hosts.any { isLocalAddress(it) } && isPortInUse(info.port)
     }
 
+    /**
+     * Some phones (HyperOS seen) run Wireless debugging without advertising its connect port over
+     * mDNS. Then: try every local port in the range adbd picks from, and keep the one that answers
+     * an ADB hello with "STLS" (adbd's "switch to TLS"). Off the main thread; a few seconds.
+     */
+    fun scanConnectPort(): Int {
+        val found = AtomicInteger(-1)
+        val next = AtomicInteger(30000)
+        val workers = (1..48).map {
+            Thread {
+                while (found.get() < 0) {
+                    val p = next.getAndIncrement()
+                    if (p > 65535) break
+                    if (probeAdb(p)) found.compareAndSet(-1, p)
+                }
+            }.apply { isDaemon = true; start() }
+        }
+        workers.forEach { it.join(20_000) }
+        return found.get()
+    }
+
+    private fun probeAdb(port: Int): Boolean = try {
+        java.net.Socket().use { s ->
+            s.connect(InetSocketAddress(HOST, port), 150)
+            s.soTimeout = 400
+            val payload = "host::\u0000".toByteArray()
+            val b = java.nio.ByteBuffer.allocate(24 + payload.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val cnxn = 0x4e584e43
+            b.putInt(cnxn).putInt(0x01000001).putInt(1024 * 1024).putInt(payload.size)
+                .putInt(payload.sumOf { it.toInt() and 0xff }).putInt(cnxn xor -1).put(payload)
+            s.getOutputStream().apply { write(b.array()); flush() }
+            val r = ByteArray(4)
+            var n = 0
+            val ins = s.getInputStream()
+            while (n < 4) { val k = ins.read(r, n, 4 - n); if (k < 0) break; n += k }
+            n == 4 && String(r, Charsets.US_ASCII) == "STLS"
+        }
+    } catch (_: Exception) {
+        false
+    }
+
     /** Blocks until this phone advertises [type] (port) or [timeoutMs] passes (-1). Off the main thread. */
     fun findPort(ctx: Context, type: String, timeoutMs: Long): Int {
         val nsd = ctx.getSystemService(NsdManager::class.java) ?: return -1

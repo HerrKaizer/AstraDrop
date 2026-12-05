@@ -133,7 +133,7 @@
   "Enter the PIN shown on the Android phone to open the shared files.": "Wpisz kod PIN widoczny na telefonie z Androidem, aby otworzyć udostępnione pliki.",
   "Error: %1": "Błąd: %1",
   "every time.": "za każdym razem.",
-  "EXTRA": "DODATEK",
+  "EXTRA": "EKSTRA",
   "Files": "Pliki",
   "Filter liked": "Filtruj polubione",
   "Folder": "Folder",
@@ -608,5 +608,12 @@
   "Skip the tour?": "Pominąć przewodnik?",
   "You can replay it anytime from Settings.": "Możesz go obejrzeć ponownie w dowolnej chwili w Ustawieniach.",
   "Or type its address on a computer": "Albo wpisz jego adres na komputerze",
-  "Connect": "Połącz"
+  "Connect": "Połącz",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "Debugowanie bezprzewodowe jest wyłączone. Stuknij, aby je włączyć. Aby Autopilot robił to sam, włącz też „Debugowanie USB (Ustawienia bezpieczeństwa)” w Opcjach programisty.",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "Debugowanie bezprzewodowe jest wyłączone. Stuknij, aby je włączyć, a potem wróć tutaj.",
+  "Glass effects": "Efekty szkła",
+  "Automatic": "Automatycznie",
+  "Full": "Pełne",
+  "Lighter": "Lżejsze",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "Lżejsze szkło zapewnia płynne przewijanie na telefonach ze słabszym układem graficznym. „Automatycznie” wybiera według układu tego telefonu."
 }

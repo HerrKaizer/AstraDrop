@@ -608,5 +608,12 @@
   "Skip the tour?": "Пропустить обзор?",
   "You can replay it anytime from Settings.": "Его можно посмотреть снова в любой момент в настройках.",
   "Or type its address on a computer": "Или введите адрес на компьютере",
-  "Connect": "Подключить"
+  "Connect": "Подключить",
+  "Wireless debugging is off. Tap to turn it on. To let Autopilot do this itself, also turn on USB debugging (Security settings) in Developer options.": "Отладка по Wi-Fi выключена. Нажмите, чтобы включить. Чтобы Автопилот делал это сам, включите также «Отладка по USB (настройки безопасности)» в разделе «Параметры разработчика».",
+  "Wireless debugging is off. Tap to turn it on, then come back.": "Отладка по Wi-Fi выключена. Нажмите, чтобы включить, и вернитесь сюда.",
+  "Glass effects": "Эффекты стекла",
+  "Automatic": "Автоматически",
+  "Full": "Полные",
+  "Lighter": "Облегчённые",
+  "Lighter glass keeps scrolling smooth on phones with a slower graphics chip. Automatic picks by this phone's chip.": "Облегчённое стекло сохраняет плавную прокрутку на телефонах с более слабым графическим чипом. «Автоматически» выбирает по чипу этого телефона."
 }

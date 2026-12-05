@@ -220,9 +220,20 @@ class TabSlot(ctx: Context, private val pane: LiquidGlass?) : ViewGroup(ctx), Ch
         }
     }
 
+    /**
+     * How much room card [i] takes. A lone card folding shut speeds up through its second half
+     * (the spring's slow tail left a thin sliver hanging for a moment) and is gone a touch early.
+     */
+    private fun shown(i: Int): Float {
+        val w = weight[i].coerceIn(0f, 1f)
+        if (cards.indices.any { weightTo[it] > 0f }) return w
+        val f = ramp(0.07f, 1f, w)
+        return f * f * (1.6f - 0.6f * f)
+    }
+
     private fun applyLook() {
         // how much of any card is here: 1 while two swap, 0 → 1 as a lone card folds open
-        presence = cards.indices.sumOf { weight[it].coerceIn(0f, 1f).toDouble() }.toFloat().coerceIn(0f, 1f)
+        presence = cards.indices.sumOf { shown(it).toDouble() }.toFloat().coerceIn(0f, 1f)
         val s = FOLD + (1f - FOLD) * presence
         for (i in cards.indices) {
             val w = weight[i].coerceIn(0f, 1f)
@@ -231,9 +242,12 @@ class TabSlot(ctx: Context, private val pane: LiquidGlass?) : ViewGroup(ctx), Ch
             // words melt into the new ones
             val f = if (weightTo[i] > 0f) ramp(0.12f, 0.9f, w) else ramp(0.1f, 0.85f, w)
             c.alpha = f * f * (3f - 2f * f)
+            // Lite: fade without an offscreen copy of the card each frame
+            c.forceHasOverlappingRendering(!Lite.on)
             // softens across the whole swap (eased), lighter than a smear
             val blur = (1f - w) * (1f - w) * (3f - 2f * (1f - w)) * BLUR_DP * resources.displayMetrics.density
-            val want = blur >= 0.5f && w > 0f
+            // Lite (slow GPU): no blur, a crossfade and scale only; re-blurring whole cards every frame is what drops it to 40-60 fps
+            val want = blur >= 0.5f && w > 0f && !Lite.on
             if (want) {
                 if (abs(blur - (blurOf[c] ?: -1f)) >= 0.25f) {
                     c.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blur, blur, android.graphics.Shader.TileMode.DECAL))
@@ -270,7 +284,7 @@ class TabSlot(ctx: Context, private val pane: LiquidGlass?) : ViewGroup(ctx), Ch
                 tallTo[i] = want
                 tick()
             }
-            val k = weight[i].coerceIn(0f, 1f)
+            val k = shown(i)
             h += k * tall[i]
             top += k * lp.topMargin
             bottom += k * lp.bottomMargin
